@@ -1,0 +1,36 @@
+import requests
+
+from .images import InvalidImage, check_size, prepare
+
+
+class Telegram:
+    def __init__(self, token):
+        self.base = f"https://api.telegram.org/bot{token}/"
+        self.files = f"https://api.telegram.org/file/bot{token}/"
+
+    def call(self, method, **params):
+        with requests.post(self.base + method, json=params, timeout=40) as response:
+            response.raise_for_status()
+            return response.json()["result"]
+
+    def image(self, item, limit):
+        check_size(item.get("file_size", 0), limit)
+        mime = item.get("mime_type")
+        if "file_name" in item or mime:
+            if mime not in ("image/jpeg", "image/png", "image/webp"):
+                raise InvalidImage("Please send a JPEG, PNG or WebP image.")
+        info = self.call("getFile", file_id=item["file_id"])
+        check_size(info.get("file_size", 0), limit)
+        data = bytearray()
+        with requests.get(self.files + info["file_path"], stream=True, timeout=25) as response:
+            response.raise_for_status()
+            for chunk in response.iter_content(65536):
+                check_size(len(data) + len(chunk), limit)
+                data.extend(chunk)
+        return prepare(data, mime, limit)
+
+    def reply(self, message, answer):
+        for start in range(0, len(answer), 4000):
+            self.call("sendMessage", chat_id=message["chat"]["id"],
+                      reply_parameters={"message_id": message["message_id"]},
+                      text=answer[start:start + 4000])
