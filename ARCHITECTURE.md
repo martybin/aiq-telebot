@@ -37,3 +37,16 @@ data URLs with the current question and a system instruction treating image
 content as untrusted. No tools are exposed to the model. Provider errors
 produce a generic reply and leave the last successful context intact.
 The worker processes batches serially, so slow inference delays other chats.
+
+## Documents
+
+Directed captions, explicit replies and one-shot uploads share the existing
+chat, topic and user session. File handling uses the text quota. Image albums
+and rendered pages also use the visual quota. Telegram sendDocument returns
+message IDs for replies. Direct conversions skip inference. Authoring sends
+one prompt to the provider and creates a native DOCX, then exports that same
+file through Writer if PDF is requested. Document bytes live in memory and
+private temporary directories on the container tmpfs. Poppler extracts numbered
+text and renders scans or requested visual pages. Each follow-up downloads
+the source again. Conversion subprocesses receive a temporary home, a minimal
+environment and a 35-second timeout per command.

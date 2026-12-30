@@ -39,3 +39,11 @@ replies in the original group and evaluate each configured model separately.
   and no earlier images. Check text-only operation with vision disabled.
 - Confirm that text throttling leaves image quotas intact and failed turns
   stay out of subsequent history.
+
+## Document checks
+
+Run the suite with Writer and Poppler installed. Check the Persian DOCX and
+PDF round trip, page ranges, scanned pages, malformed inputs, upload limits,
+forum delivery and isolated follow-ups. In a test group, convert a DOCX via
+reply, ask for a summary of a numbered PDF page, then request both Word and
+PDF from a new topic. Open both attachments and compare the text and layout.
