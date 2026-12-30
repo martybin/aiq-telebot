@@ -10,6 +10,7 @@ class Settings:
     wake: str = "آیکیو"
     per_minute: int = 5
     daily_images: int = 50
+    text_per_minute: int = 10
 
     @classmethod
     def load(cls):
@@ -33,4 +34,5 @@ class Settings:
             wake,
             positive("VISION_REQUESTS_PER_MINUTE", 5),
             positive("VISION_IMAGES_PER_DAY", 50),
+            positive("TEXT_REQUESTS_PER_MINUTE", 10),
         )

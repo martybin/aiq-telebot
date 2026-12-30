@@ -31,10 +31,12 @@ def main():
     config = Settings.load()
     telegram = Telegram(os.environ["TELEGRAM_BOT_TOKEN"])
     provider = None
-    if config.enabled:
+    text_model = os.getenv("TEXT_MODEL", "").strip()
+    if config.enabled or text_model:
         provider = ChatCompletions(
             os.getenv("AI_BASE_URL", "https://api.openai.com/v1"),
-            os.environ["AI_API_KEY"], os.environ["VISION_MODEL"])
+            os.environ["AI_API_KEY"], os.environ["VISION_MODEL"] if config.enabled else "",
+            text_model)
     bot = Bot(config, telegram, provider)
     albums = Albums()
     offset = 0
