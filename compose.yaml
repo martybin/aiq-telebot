@@ -3,6 +3,13 @@ services:
     build: .
     env_file: .env
     read_only: true
+    volumes:
+      - members:/var/lib/aiq
+    environment:
+      AIQ_MEMBERS_DB: /var/lib/aiq/members.sqlite
     tmpfs:
       - /tmp:size=256m,mode=1777,nosuid,nodev,noexec
     restart: unless-stopped
+
+volumes:
+  members:

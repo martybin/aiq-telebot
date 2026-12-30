@@ -2,6 +2,7 @@ import re
 import time
 from dataclasses import dataclass, field
 
+from .members import Members
 from .files import document_answer, requested_formats, source_type
 from .documents import DocumentError
 from .images import FileTooLarge, InvalidImage, attachment
@@ -19,10 +20,11 @@ class Session:
 
 
 class Bot:
-    def __init__(self, config, telegram: Telegram, provider: ConversationProvider | None):
+    def __init__(self, config, telegram: Telegram, provider: ConversationProvider | None, members=None):
         self.config = config
         self.telegram = telegram
         self.provider = provider
+        self.members = members or Members()
         self.sessions = {}
         self.usage = {}
         self.text_usage = {}
@@ -90,6 +92,7 @@ class Bot:
 
     def handle(self, messages):
         first = messages[0]
+        self.members.observe(first)
         sender = first.get("from", {})
         if not sender.get("id") or sender.get("is_bot") or first.get("sender_chat"):
             return

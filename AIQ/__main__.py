@@ -3,6 +3,7 @@ import os
 import time
 
 from .bot import Bot
+from .members import Members
 from .config import Settings
 from .provider import ChatCompletions
 from .telegram import Telegram
@@ -37,7 +38,7 @@ def main():
             os.getenv("AI_BASE_URL", "https://api.openai.com/v1"),
             os.environ["AI_API_KEY"], os.environ["VISION_MODEL"] if config.enabled else "",
             text_model)
-    bot = Bot(config, telegram, provider)
+    bot = Bot(config, telegram, provider, Members(os.getenv("AIQ_MEMBERS_DB", "members.sqlite")))
     albums = Albums()
     offset = 0
     while True:
