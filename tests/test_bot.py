@@ -107,3 +107,26 @@ class Routing(unittest.TestCase):
         self.send(dict(message("آیکیو"), date=100))
         self.send(dict(message("", "x"), date=200))
         self.tg.image.assert_not_called()
+
+    def test_wake_aliases(self):
+        for name in ("آيكيو", "آی کیو", "آی‌کیو", "آي كيو", "AIQ", "aiq", "AiQ"):
+            with self.subTest(name=name):
+                self.ai.reset_mock()
+                self.send(message(name))
+                self.send(message("", "a"))
+                self.ai.analyze.assert_called_once_with("", [b"a"], [])
+                self.send(message(f"{name}، چی نوشته؟", "b"))
+                self.ai.analyze.assert_called_with("چی نوشته", [b"b"], [])
+                self.bot.usage.clear()
+
+    def test_alias_boundaries(self):
+        for name in ("myaiq", "AIQ2", "آی کیوها", "آيكيوها"):
+            self.send(message(name, "x"))
+        self.tg.image.assert_not_called()
+
+    def test_custom_wake_replaces_aliases(self):
+        self.bot = Bot(Settings(wake="Hello"), self.tg, self.ai)
+        self.send(message("AIQ", "a"))
+        self.send(message("آیکیو", "b"))
+        self.send(message("hello read", "c"))
+        self.ai.analyze.assert_called_once_with("read", [b"c"], [])
