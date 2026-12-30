@@ -1,4 +1,4 @@
-# آیکیو vision architecture
+# آیکیو conversation architecture
 
 Run one long-polling worker per token. Telegram delivers new messages to
 `AIQ.__main__`. The worker groups album updates by chat, topic, sender and
@@ -7,12 +7,19 @@ batch. Replying to a single photo in an old album supplies that photo only.
 
 `Bot.handle` checks the sender and wake word before downloading. It ignores
 bots and anonymous senders. A bare wake word arms one submission for 60 seconds.
-Successful analysis replaces the current image set for that chat, topic and
+Successful text or image analysis replaces the current session for that chat, topic and
 user. Explicit follow-ups or replies to the latest answer reuse the file IDs
 and up to four turns. Each success refreshes a ten-minute idle timeout.
 Arming again clears previous context. The process expires state during polling.
 
-Rolling counters apply per Telegram user across groups. Each admitted attempt
+Text addressed by name or by replying to the latest successful answer uses
+the same scoped session. A directed reply to a different text message starts
+fresh with only the quoted text and question. A text session never arms an
+image upload. A fresh image discards prior text turns. Plain group chatter
+is ignored. Text requests have a separate rolling minute counter and use
+TEXT_MODEL or fall back to VISION_MODEL. Image follow-ups use vision limits.
+
+Rolling image counters apply per Telegram user across groups. Each admitted attempt
 costs one request and one daily unit per image, including re-fetches and failed
 attempts. Counts and sessions reset on restart. Polling has no durable offset,
 so interruption before Telegram acknowledges an update can cause redelivery.
@@ -24,8 +31,8 @@ on the longest edge and re-encoded as JPEG without source metadata.
 Buffers live only in request memory. Telegram and provider retention policies
 apply independently. Replies are public to the original chat.
 
-`VisionProvider.analyze(question, images, history)` receives ordered JPEG
-bytes and prior question/answer pairs. `ChatCompletions` sends native image
+`ConversationProvider.analyze(question, images, history)` receives ordered JPEG
+bytes (empty for text chat) and prior question/answer pairs. `ChatCompletions` sends native image
 data URLs with the current question and a system instruction treating image
 content as untrusted. No tools are exposed to the model. Provider errors
 produce a generic reply and leave the last successful context intact.
