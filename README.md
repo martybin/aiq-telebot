@@ -1,8 +1,8 @@
 # aiq-telebot
 
-## ChattyPatty vision MVP
+## آیکیو vision MVP
 
-ChattyPatty answers questions about Telegram photos and JPEG, PNG or WebP
+آیکیو answers questions about Telegram photos and JPEG, PNG or WebP
 documents. Choose a vision model with Persian and English OCR, translation,
 screenshot debugging, math and chart interpretation, and multi-image support.
 
@@ -33,11 +33,11 @@ go to the configured AI service. Group members can see answers.
 
 ### Usage
 
-- Caption a photo or album with “ChattyPatty compare the tables”.
-- Reply to an existing image with “ChattyPatty این خطا یعنی چی؟”.
-- Send “ChattyPatty” alone, then send one photo or album within 60 seconds.
+- Caption a photo or album with “آیکیو این جدول‌ها رو مقایسه کن”.
+- Reply to an existing image with “آیکیو این خطا یعنی چی؟”.
+- Send “آیکیو” alone, then send one photo or album within 60 seconds.
   An empty caption requests a description and a clarifying question.
-- Reply to the latest answer or use “ChattyPatty translate that” within
+- Reply to the latest answer or use “آیکیو ترجمه کن” within
   ten minutes. Each follow-up sends the images again and counts toward quotas.
 
 ### Environment
@@ -49,7 +49,7 @@ go to the configured AI service. Group members can see answers.
 | AI_API_KEY | Required for vision |
 | VISION_MODEL | Required vision model ID when enabled |
 | VISION_ENABLED | true |
-| WAKE_WORD | ChattyPatty, case insensitive |
+| WAKE_WORD | آیکیو |
 | MAX_IMAGE_SIZE_MB | 10 MiB per file, subject to Telegram download limits |
 | MAX_IMAGES_PER_REQUEST | 4 |
 | VISION_REQUESTS_PER_MINUTE | 5 per user |

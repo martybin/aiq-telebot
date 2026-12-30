@@ -1,4 +1,4 @@
-# ChattyPatty vision architecture
+# آیکیو vision architecture
 
 Run one long-polling worker per token. Telegram delivers new messages to
 `chatty.__main__`. The worker groups album updates by chat, topic, sender and
