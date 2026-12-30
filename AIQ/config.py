@@ -11,12 +11,20 @@ class Settings:
     per_minute: int = 5
     daily_images: int = 50
     text_per_minute: int = 10
+    voice: bool = True
+    voice_seconds: int = 180
+    voice_bytes: int = 5 * 1024 * 1024
 
     @classmethod
     def load(cls):
-        enabled = os.getenv("VISION_ENABLED", "true").lower()
-        if enabled not in ("true", "false"):
-            raise ValueError("VISION_ENABLED must be true or false")
+        def flag(key, default):
+            value = os.getenv(key, default).lower()
+            if value not in ("true", "false"):
+                raise ValueError(f"{key} must be true or false")
+            return value == "true"
+
+        base = os.getenv("AI_BASE_URL", "").rstrip("/")
+        grok = base in ("https://api.x.ai/v1", "https://api.grok.com/v1")
 
         def positive(key, default):
             value = int(os.getenv(key, default))
@@ -28,11 +36,14 @@ class Settings:
         if not wake:
             raise ValueError("Empty wake word")
         return cls(
-            enabled == "true",
+            flag("VISION_ENABLED", "true"),
             positive("MAX_IMAGE_SIZE_MB", 10) * 1024 * 1024,
             positive("MAX_IMAGES_PER_REQUEST", 4),
             wake,
             positive("VISION_REQUESTS_PER_MINUTE", 5),
             positive("VISION_IMAGES_PER_DAY", 50),
             positive("TEXT_REQUESTS_PER_MINUTE", 10),
+            flag("VOICE_ENABLED", "true" if grok else "false"),
+            positive("MAX_VOICE_SECONDS", 180),
+            positive("MAX_VOICE_SIZE_MB", 5) * 1024 * 1024,
         )
