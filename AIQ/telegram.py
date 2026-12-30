@@ -19,7 +19,10 @@ class Telegram:
         if "file_name" in item or mime:
             if mime not in ("image/jpeg", "image/png", "image/webp"):
                 raise InvalidImage("Please send a JPEG, PNG or WebP image.")
-        info = self.call("getFile", file_id=item["file_id"])
+        return prepare(self.download(item["file_id"], limit), mime, limit)
+
+    def download(self, file_id, limit):
+        info = self.call("getFile", file_id=file_id)
         check_size(info.get("file_size", 0), limit)
         data = bytearray()
         with requests.get(self.files + info["file_path"], stream=True, timeout=25) as response:
@@ -27,7 +30,7 @@ class Telegram:
             for chunk in response.iter_content(65536):
                 check_size(len(data) + len(chunk), limit)
                 data.extend(chunk)
-        return prepare(data, mime, limit)
+        return data
 
     def reply(self, message, answer):
         ids = []

@@ -5,6 +5,8 @@ import requests
 
 
 class ConversationProvider(Protocol):
+    def transcribe(self, audio: bytes) -> str: ...
+
     def analyze(self, question: str, images: list[bytes],
                 history: list[tuple[str, str]]) -> str: ...
 
@@ -23,10 +25,21 @@ class ChatCompletions:
     def __init__(self, base_url, key, model, text_model=""):
         if not (model.strip() or text_model.strip()):
             raise ValueError("Set TEXT_MODEL or VISION_MODEL")
+        self.speech_url = base_url.rstrip("/") + "/stt"
         self.url = base_url.rstrip("/") + "/chat/completions"
         self.key = key
         self.model = model
         self.text_model = text_model.strip() or model
+
+    def transcribe(self, audio):
+        with requests.post(self.speech_url, headers={"Authorization": f"Bearer {self.key}"},
+                           files={"file": ("voice.ogg", audio, "audio/ogg")},
+                           timeout=90) as response:
+            response.raise_for_status()
+            transcript = response.json()["text"]
+            if not isinstance(transcript, str) or not transcript.strip():
+                raise ValueError("No speech detected")
+            return transcript.strip()
 
     def analyze(self, question, images, history):
         messages = [{"role": "system", "content": SYSTEM}]
