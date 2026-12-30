@@ -132,3 +132,60 @@ class Routing(unittest.TestCase):
         self.send(message("آیکیو", "b"))
         self.send(message("hello read", "c"))
         self.ai.analyze.assert_called_once_with("read", [b"c"], [])
+
+    def test_group_chat(self):
+        self.send(message("سلام بچه‌ها"))
+        self.send(message("آیکیو، سلام!"))
+        self.ai.analyze.assert_called_once_with("سلام", [], [])
+        self.send(message("پیام عادی"))
+        self.send(dict(message("بیشتر بگو", user=2), reply_to_message={"message_id": 99}))
+        self.send(dict(message("بیشتر بگو"), reply_to_message={"message_id": 98}))
+        self.assertEqual(self.ai.analyze.call_count, 1)
+        self.send(dict(message("بیشتر بگو"), reply_to_message={"message_id": 99}))
+        self.ai.analyze.assert_called_with("بیشتر بگو", [], [("سلام", "answer")])
+        self.send(message("AIQ خلاصه کن"))
+        self.ai.analyze.assert_called_with("خلاصه کن", [], [
+            ("سلام", "answer"), ("بیشتر بگو", "answer")])
+        self.send(message("", "unrelated"))
+        self.tg.image.assert_not_called()
+
+    def test_quote_starts_new_chat(self):
+        self.send(message("AIQ read", "photo"))
+        quoted = message("یک متن", user=2, mid=17)
+        self.send(dict(message("ترجمه کن"), reply_to_message=quoted))
+        self.ai.analyze.assert_called_once()
+        self.send(dict(message("آی کیو ترجمه کن"), reply_to_message=quoted))
+        prompt, images, history = self.ai.analyze.call_args.args
+        self.assertIn("یک متن", prompt)
+        self.assertIn("ترجمه کن", prompt)
+        self.assertEqual((images, history), ([], []))
+
+    def test_text_without_vision(self):
+        self.bot.config = Settings(enabled=False)
+        self.send(message("آيكيو سلام"))
+        self.ai.analyze.assert_called_once_with("سلام", [], [])
+        self.send(message("AIQ", "x"))
+        self.tg.image.assert_not_called()
+
+    def test_text_limits_and_history(self):
+        self.bot.config = Settings(text_per_minute=1)
+        with patch("AIQ.bot.time.monotonic") as clock:
+            for index in range(6):
+                clock.return_value = index * 61
+                self.send(message(f"aiq {index}"))
+                self.send(message("aiq blocked", chat=-2))
+            self.assertEqual(self.ai.analyze.call_count, 6)
+            self.assertEqual(self.ai.analyze.call_args.args[2],
+                             [(str(i), "answer") for i in range(1, 5)])
+            self.assertFalse(self.bot.usage)
+            self.send(message("AIQ", "a"))
+            self.tg.image.assert_called_once()
+
+    def test_chat_failure_keeps_successful_history(self):
+        self.send(message("AIQ hello"))
+        self.ai.analyze.side_effect = TimeoutError("secret")
+        self.send(message("AIQ error"))
+        self.assertNotIn("secret", self.tg.reply.call_args.args[1])
+        self.ai.analyze.side_effect = None
+        self.send(message("AIQ again"))
+        self.ai.analyze.assert_called_with("again", [], [("hello", "answer")])

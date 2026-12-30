@@ -59,3 +59,20 @@ class Transport(unittest.TestCase):
         self.assertIn("Briefly describe", content[0]["text"])
         self.assertEqual(len(content), 3)
         self.assertEqual(content[1]["image_url"]["url"], "data:image/jpeg;base64,YQ==")
+
+    def test_chat_model_and_history(self, post, get):
+        post.return_value.__enter__.return_value.json.return_value = {
+            "choices": [{"message": {"content": "ok"}}]}
+        for vision, text, expected in (("vision", "", "vision"), ("", "chat", "chat"),
+                                       ("vision", "chat", "chat")):
+            with self.subTest(vision=vision, text=text):
+                provider = ChatCompletions("https://example.test", "key", vision, text)
+                provider.analyze("ادامه بده", [], [("hi", "hello")])
+                body = post.call_args.kwargs["json"]
+                self.assertEqual(body["model"], expected)
+                self.assertEqual(body["messages"][1:], [
+                    {"role": "user", "content": "hi"},
+                    {"role": "assistant", "content": "hello"},
+                    {"role": "user", "content": "ادامه بده"},
+                ])
+        get.assert_not_called()
