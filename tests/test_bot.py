@@ -22,6 +22,7 @@ class Routing(unittest.TestCase):
     def setUp(self):
         self.tg = Mock()
         self.tg.image.side_effect = lambda item, limit: item["file_id"].encode()
+        self.tg.reply.return_value = [99]
         self.ai = Mock()
         self.ai.analyze.return_value = "answer"
         self.bot = Bot(Settings(), self.tg, self.ai)
@@ -91,4 +92,17 @@ class Routing(unittest.TestCase):
     def test_disabled(self):
         self.bot.config = Settings(enabled=False)
         self.send(message("ChattyPatty", "x"))
+        self.tg.image.assert_not_called()
+
+    def test_reply_to_answer(self):
+        self.send(message("ChattyPatty read", "x"))
+        reply = {"message_id": 99}
+        self.send(dict(message("translate", user=2), reply_to_message=reply))
+        self.send(dict(message("translate"), reply_to_message=reply))
+        self.assertEqual(self.ai.analyze.call_count, 2)
+        self.ai.analyze.assert_called_with("translate", [b"x"], [("read", "answer")])
+
+    def test_stale_activation_in_backlog(self):
+        self.send(dict(message("ChattyPatty"), date=100))
+        self.send(dict(message("", "x"), date=200))
         self.tg.image.assert_not_called()

@@ -30,7 +30,11 @@ class Telegram:
         return prepare(data, mime, limit)
 
     def reply(self, message, answer):
+        ids = []
         for start in range(0, len(answer), 4000):
-            self.call("sendMessage", chat_id=message["chat"]["id"],
-                      reply_parameters={"message_id": message["message_id"]},
-                      text=answer[start:start + 4000])
+            sent = self.call(
+                "sendMessage", chat_id=message["chat"]["id"],
+                reply_parameters={"message_id": message["message_id"]},
+                text=answer[start:start + 4000])
+            ids.append(sent["message_id"])
+        return ids

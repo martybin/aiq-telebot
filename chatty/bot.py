@@ -12,6 +12,8 @@ class Session:
     expires: float
     items: list = field(default_factory=list)
     history: list = field(default_factory=list)
+    replies: list = field(default_factory=list)
+    activated_at: int = 0
 
 
 class Bot:
@@ -58,8 +60,12 @@ class Bot:
         items = [item for m in messages if (item := attachment(m))]
         reply = message.get("reply_to_message", {})
         previous = attachment(reply)
+        follow_up = session and reply.get("message_id") in session.replies
         history = []
         if items:
+            if armed and first.get("date", 0) - session.activated_at > 60:
+                armed = False
+                self.sessions.pop(key)
             if not (directed or armed):
                 return
             if armed:
@@ -68,11 +74,11 @@ class Bot:
                 question = next((m["caption"] for m in messages if m.get("caption")), "")
         elif directed and previous:
             items = [previous]
-        elif directed and question and session and session.items:
+        elif (directed or follow_up) and question and session and session.items:
             items = session.items
             history = session.history
         elif directed and not question and self.config.enabled:
-            self.sessions[key] = Session(now + 60)
+            self.sessions[key] = Session(now + 60, activated_at=first.get("date", 0))
             self.telegram.reply(message, "Send an image within one minute.")
             return
         elif directed:
@@ -92,11 +98,14 @@ class Bot:
             try:
                 images = [self.telegram.image(item, self.config.max_bytes) for item in items]
                 answer = self.provider.analyze(question, images, history)
-                self.sessions[key] = Session(time.monotonic() + 600, items,
-                                             (history + [(question, answer)])[-4:])
+                turns = (history + [(question, answer)])[-4:]
             except InvalidImage as error:
                 answer = str(error)
             except Exception:
                 # HTTP exceptions may expose bot tokens or provider payloads.
                 answer = "Image processing failed. Please try again later."
+            else:
+                ids = self.telegram.reply(message, answer)
+                self.sessions[key] = Session(time.monotonic() + 600, items, turns, ids)
+                return
         self.telegram.reply(message, answer)
