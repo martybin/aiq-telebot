@@ -61,7 +61,9 @@ class Bot:
         if not sender.get("id") or sender.get("is_bot") or first.get("sender_chat"):
             return
         user = sender["id"]
-        key = (first["chat"]["id"], first.get("message_thread_id"), user)
+        # Ordinary group replies can have a thread ID without being a forum topic.
+        topic = first.get("message_thread_id") if first.get("is_topic_message") else None
+        key = (first["chat"]["id"], topic, user)
         now = time.monotonic()
         self.expire(now)
         session = self.sessions.get(key)

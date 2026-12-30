@@ -8,7 +8,7 @@ from AIQ.config import Settings
 
 def message(text="", photo=None, user=1, chat=-1, topic=3, mid=1):
     result = {"chat": {"id": chat}, "from": {"id": user},
-              "message_id": mid, "message_thread_id": topic}
+              "message_id": mid, "message_thread_id": topic, "is_topic_message": topic is not None}
     if photo:
         result["photo"] = [{"file_id": photo, "width": 900, "height": 700},
                            {"file_id": "small", "width": 90, "height": 70}]
@@ -189,3 +189,9 @@ class Routing(unittest.TestCase):
         self.ai.analyze.side_effect = None
         self.send(message("AIQ again"))
         self.ai.analyze.assert_called_with("again", [], [("hello", "answer")])
+
+    def test_group_reply_outside_forum(self):
+        self.send(message("AIQ explain", topic=None))
+        self.send(dict(message("why", topic=None), message_thread_id=1,
+                       reply_to_message={"message_id": 99}))
+        self.ai.analyze.assert_called_with("why", [], [("explain", "answer")])
