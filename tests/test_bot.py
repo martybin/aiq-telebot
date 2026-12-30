@@ -1,9 +1,9 @@
 import unittest
 from unittest.mock import Mock, patch
 
-from chatty.__main__ import Albums
-from chatty.bot import Bot
-from chatty.config import Settings
+from AIQ.__main__ import Albums
+from AIQ.bot import Bot
+from AIQ.config import Settings
 
 
 def message(text="", photo=None, user=1, chat=-1, topic=3, mid=1):
@@ -79,7 +79,7 @@ class Routing(unittest.TestCase):
 
     def test_limits(self):
         self.bot.config = Settings(max_images=1, per_minute=1, daily_images=2)
-        with patch("chatty.bot.time.monotonic", return_value=0) as clock:
+        with patch("AIQ.bot.time.monotonic", return_value=0) as clock:
             self.send(message("آیکیو", "a"), message("", "b"))
             self.tg.image.assert_not_called()
             for stamp in (0, 5, 65, 130):

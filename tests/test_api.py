@@ -4,13 +4,13 @@ from unittest.mock import patch
 
 from PIL import Image
 
-from chatty.images import InvalidImage
-from chatty.provider import ChatCompletions
-from chatty.telegram import Telegram
+from AIQ.images import InvalidImage
+from AIQ.provider import ChatCompletions
+from AIQ.telegram import Telegram
 
 
-@patch("chatty.telegram.requests.get")
-@patch("chatty.telegram.requests.post")
+@patch("AIQ.telegram.requests.get")
+@patch("AIQ.telegram.requests.post")
 class Transport(unittest.TestCase):
     def setUp(self):
         self.api = Telegram("mock")

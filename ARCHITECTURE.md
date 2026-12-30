@@ -1,7 +1,7 @@
 # آیکیو vision architecture
 
 Run one long-polling worker per token. Telegram delivers new messages to
-`chatty.__main__`. The worker groups album updates by chat, topic, sender and
+`AIQ.__main__`. The worker groups album updates by chat, topic, sender and
 media group ID until one second of inactivity. Late parts can form a separate
 batch. Replying to a single photo in an old album supplies that photo only.
 

@@ -1,5 +1,5 @@
 *
 !requirements.txt
-!chatty/
-!chatty/*.py
-chatty/__pycache__/
+!AIQ/
+!AIQ/*.py
+AIQ/__pycache__/
