@@ -1,3 +1,5 @@
+import json
+
 import requests
 
 from .images import InvalidImage, check_size, prepare
@@ -41,3 +43,15 @@ class Telegram:
                 text=answer[start:start + 4000])
             ids.append(sent["message_id"])
         return ids
+
+    def send_document(self, message, name, data):
+        mime = ("application/pdf" if name.endswith(".pdf") else
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+        fields = {"chat_id": message["chat"]["id"],
+                  "reply_parameters": json.dumps({"message_id": message["message_id"]})}
+        if message.get("is_topic_message"):
+            fields["message_thread_id"] = message["message_thread_id"]
+        with requests.post(self.base + "sendDocument", data=fields,
+                           files={"document": (name, data, mime)}, timeout=60) as response:
+            response.raise_for_status()
+            return response.json()["result"]["message_id"]

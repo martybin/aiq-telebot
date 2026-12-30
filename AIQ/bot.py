@@ -2,6 +2,8 @@ import re
 import time
 from dataclasses import dataclass, field
 
+from .files import document_answer, requested_formats, source_type
+from .documents import DocumentError
 from .images import FileTooLarge, InvalidImage, attachment
 from .provider import ConversationProvider
 from .telegram import Telegram
@@ -131,7 +133,7 @@ class Bot:
         elif directed and not question:
             if self.config.enabled or self.config.voice:
                 self.sessions[key] = Session(now + 60, activated_at=first.get("date", 0))
-                options = []
+                options = ["سند"]
                 if self.config.enabled:
                     options.append("عکس")
                 if self.config.voice:
@@ -153,6 +155,31 @@ class Bot:
             question = self.voice_question(message, voice, question, quoted, user, now)
             if not question:
                 return
+
+        has_document = items and any(source_type(item) != "image" for item in items)
+        formats = requested_formats(question, bool(items))
+        if has_document or formats:
+            if not voice and not self.allow_text(user, now):
+                self.telegram.reply(message, "کمی بعد دوباره امتحان کن.")
+                return
+            try:
+                answer, files = document_answer(self, question, items, history, formats, user, now)
+                ids = []
+                for name, data in files:
+                    ids.append(self.telegram.send_document(message, name, data))
+                if answer:
+                    ids.extend(self.telegram.reply(message, answer))
+            except (DocumentError, InvalidImage) as error:
+                self.telegram.reply(message, str(error))
+            except Exception:
+                self.telegram.reply(message, "پردازش یا ارسال سند انجام نشد. دوباره امتحان کن.")
+            else:
+                turns = (history + [(question, answer)])[-4:] if answer else history
+                if turns:
+                    self.sessions[key] = Session(time.monotonic() + 600, items, turns, ids)
+                else:
+                    self.sessions.pop(key, None)
+            return
 
         if items and not self.config.enabled:
             answer = "Vision is disabled."
