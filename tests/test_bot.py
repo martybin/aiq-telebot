@@ -111,7 +111,7 @@ class Routing(unittest.TestCase):
         self.tg.image.assert_not_called()
 
     def test_wake_aliases(self):
-        for name in ("آيكيو", "آی کیو", "آی‌کیو", "آي كيو", "AIQ", "aiq", "AiQ"):
+        for name in ("ایکیو", "ايكيو", "ای کیو", "آيكيو", "آی کیو", "آی‌کیو", "آي كيو", "AIQ", "aiq", "AiQ"):
             with self.subTest(name=name):
                 self.ai.reset_mock()
                 self.send(message(name))

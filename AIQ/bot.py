@@ -26,7 +26,7 @@ class Bot:
         self.text_usage = {}
         name = re.escape(config.wake)
         if config.wake == "آیکیو":
-            name = r"(?:آ[یي][ \u200c]*[کك][یي]و|aiq)"
+            name = r"(?:[آا][یي][ \u200c]*[کك][یي]و|aiq)"
         self.wake = re.compile(r"(?<!\w)@?" + name + r"(?!\w)", re.I)
 
     def expire(self, now):
