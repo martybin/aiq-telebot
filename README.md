@@ -1,59 +1,111 @@
 # aiq-telebot
 
-## آیکیو vision MVP
+## آیکیو | دستیار تصویری تلگرام
 
-آیکیو answers questions about Telegram photos and JPEG, PNG or WebP
-documents. Choose a vision model with Persian and English OCR, translation,
-screenshot debugging, math and chart interpretation, and multi-image support.
+روی عکس یک خطای برنامه‌نویسی ریپلای کن و بنویس **«آیکیو، چرا این خطا رو می‌گیرم؟»**. ربات عکس و سؤال را به مدل بینایی می‌فرستد و در همان گروه جواب می‌دهد. برای پرسیدن سؤال بعدی کافی است روی آخرین جواب ربات ریپلای کنی.
 
-### Run locally
+[روش استفاده](#usage) · [راه‌اندازی](#setup) · [تنظیمات](#config) · [عیب‌یابی](#help) · [معماری](ARCHITECTURE.md)
 
-Use Python 3.11+ and a Telegram bot token. Copy the example and fill in the
-credentials and model ID. Export the variables in your shell for local runs.
+<a id="usage"></a>
+
+## چطور از آیکیو استفاده کنم؟
+
+**آیکیو، آيكيو، آی کیو، آی‌کیو، AIQ و aiq** همگی با تنظیمات پیش‌فرض کار می‌کنند. می‌توانی «ی» و «ک» فارسی و عربی را ترکیب کنی. بزرگی و کوچکی حروف انگلیسی هم مهم نیست. اسم ربات را جدا از کلمات دیگر بنویس.
+
+| موقعیت | نمونهٔ پیام |
+| --- | --- |
+| عکس یا اسکرین‌شات جدید | در کپشن بنویس «آی کیو، متن فارسی و انگلیسی رو عیناً بنویس» |
+| عکس قبلی در گروه | روی عکس ریپلای کن و بنویس «آيكيو، این معادله رو مرحله‌به‌مرحله حل کن» |
+| مقایسهٔ چند تصویر | عکس‌ها را در یک آلبوم بفرست و در یک کپشن بنویس «AIQ کدوم نمودار رشد بیشتری نشون می‌ده؟» |
+| عکس بدون سؤال | فقط «آیکیو» را بفرست و ظرف ۶۰ ثانیه عکس را ارسال کن. ربات توضیح کوتاهی می‌دهد و می‌پرسد چه چیزی می‌خواهی بدانی. |
+| ادامهٔ گفتگو | روی آخرین پاسخ ریپلای کن و بنویس «حالا ترجمه‌اش کن» یا پیام تازه‌ای با «aiq» شروع کن. |
+
+هر تحلیل موفق، تصویر یا آلبوم جاری را برای همان کاربر در همان چت و موضوع تعیین می‌کند. تا ۱۰ دقیقه بعد از آخرین پاسخ موفق می‌توانی درباره‌اش سؤال بپرسی. ارسال نام ربات به‌تنهایی زمینهٔ قبلی را پاک می‌کند و ربات را برای دریافت عکس بعدی آماده می‌کند.
+
+<a id="setup"></a>
+
+## راه‌اندازی
+
+۱. از [BotFather](https://t.me/BotFather) توکن بگیر. ربات را به گروه اضافه کن و اجازهٔ ارسال پیام بده. برای دریافت پیام‌های معمولی و عکس‌های بدون کپشن، در BotFather گزینهٔ Group Privacy را غیرفعال کن. برای دریافت پیام‌ها با long polling، وب‌هوک باید غیرفعال باشد و فقط یک پردازش با این توکن اجرا شود.
+
+۲. در ریشهٔ پروژه فایل تنظیمات را بساز.
 
 ```sh
 cp .env.example .env
+```
+
+۳. در `.env` مقدارهای `TELEGRAM_BOT_TOKEN`، `AI_API_KEY` و `VISION_MODEL` را وارد کن. مدلی انتخاب کن که ورودی چند تصویر را در قالب Chat Completions بپذیرد. برای سرویس دیگر، آدرس پایهٔ API را در `AI_BASE_URL` بگذار. برنامه مسیر `/chat/completions` را خودش اضافه می‌کند.
+
+### اجرا با Docker Compose
+
+```sh
+docker compose up -d --build
+docker compose logs -f bot
+```
+
+بعد از تغییر تنظیمات، دستور اول را دوباره اجرا کن. برای توقف از `docker compose down` استفاده کن.
+
+### اجرای محلی با Python 3.11 یا جدیدتر
+
+در Bash از فایل محلی مورد اعتماد استفاده کن. مقدارهایی که نویسهٔ ویژهٔ شل دارند باید داخل کوتیشن باشند.
+
+```bash
 python3 -m venv .venv
-. .venv/bin/activate
+source .venv/bin/activate
 pip install -r requirements.txt
-# After editing .env with shell-quoted values
 set -a
-. ./.env
+source .env
 set +a
 python -m chatty
 ```
 
-For Docker, populate the same .env file and run `docker compose up --build`.
-Use a single poller with webhooks disabled. Add the bot to the group with
-permission to read regular group messages and send replies. Plain wake words
-and subsequent uncaptioned photos require group message delivery. With
-Telegram privacy mode disabled the bot receives unrelated messages too.
-It only downloads images directed to it. Selected images and recent turns
-go to the configured AI service. Group members can see answers.
+برای بررسی اتصال، در یک گروه آزمایشی عکسی با کپشن «آیکیو، چی توی این عکس می‌بینی؟» بفرست. بعد روی جواب ربات ریپلای کن و دربارهٔ یکی از جزئیات تصویر بپرس.
 
-### Usage
+<a id="config"></a>
 
-- Caption a photo or album with “آیکیو این جدول‌ها رو مقایسه کن”.
-- Reply to an existing image with “آیکیو این خطا یعنی چی؟”.
-- Send “آیکیو” alone, then send one photo or album within 60 seconds.
-  An empty caption requests a description and a clarifying question.
-- Reply to the latest answer or use “آیکیو ترجمه کن” within
-  ten minutes. Each follow-up sends the images again and counts toward quotas.
+## تنظیمات محیطی
 
-### Environment
+| متغیر | پیش‌فرض | کاربرد |
+| --- | --- | --- |
+| `TELEGRAM_BOT_TOKEN` | الزامی | توکن ربات تلگرام |
+| `AI_BASE_URL` | `https://api.openai.com/v1` | آدرس پایهٔ سرویس مدل |
+| `AI_API_KEY` | الزامی برای بینایی | کلید دسترسی به مدل |
+| `VISION_MODEL` | الزامی برای بینایی | شناسهٔ مدل دارای قابلیت تحلیل تصویر |
+| `VISION_ENABLED` | `true` | با `false` پردازش تصویر غیرفعال می‌شود |
+| `WAKE_WORD` | آیکیو | انتخاب نام سفارشی جایگزین همهٔ شکل‌های پیش‌فرض می‌شود |
+| `MAX_IMAGE_SIZE_MB` | ۱۰ | سقف هر فایل بر حسب MiB |
+| `MAX_IMAGES_PER_REQUEST` | ۴ | تعداد تصویر در هر درخواست |
+| `VISION_REQUESTS_PER_MINUTE` | ۵ | درخواست هر کاربر در ۶۰ ثانیهٔ اخیر |
+| `VISION_IMAGES_PER_DAY` | ۵۰ | تصویر هر کاربر در ۲۴ ساعت اخیر |
 
-| Variable | Default or requirement |
+محدودیت‌های عددی باید عدد صحیح مثبت باشند. سهمیهٔ هر کاربر بین گروه‌ها مشترک است. هر سؤال بعدی تصویرها را دوباره دریافت و ارسال می‌کند. برای مثال، تحلیل یک آلبوم سه‌عکسی و یک سؤال بعدی دربارهٔ آن، دو درخواست و شش تصویر از سهمیه مصرف می‌کند. تلاش‌های پذیرفته‌شده حتی در صورت خطای دانلود یا مدل هم حساب می‌شوند.
+
+## پردازش و حریم خصوصی
+
+- ربات پیام‌های قابل‌مشاهدهٔ گروه را برای تشخیص فعال‌سازی بررسی می‌کند. فقط عکس‌های خطاب‌شده به ربات و عکس‌های مربوط به ادامهٔ گفتگو را دانلود می‌کند. پاسخ‌ها برای اعضای گروه قابل مشاهده‌اند.
+- عکس تلگرام و سند تصویری ثابت JPEG، PNG یا WebP تا ۲۴ مگاپیکسل پذیرفته می‌شود. برای متن ریز، بخش موردنظر را برش بزن و به شکل فایل بفرست. ربات ضلع بلند را حداکثر به ۲۰۴۸ پیکسل می‌رساند و تصویر را به JPEG تبدیل می‌کند.
+- پردازش در حافظه انجام می‌شود. ربات شناسه‌های فایل تلگرام و حداکثر چهار نوبت پرسش و پاسخ را موقتاً نگه می‌دارد. با راه‌اندازی مجدد، زمینه و شمارنده‌های مصرف پاک می‌شوند.
+- سرویس هوش مصنوعی تصاویر، سؤال و سابقهٔ مرتبط را دریافت می‌کند. نگهداری داده در تلگرام و سرویس مدل تابع سیاست‌های خودشان است. پیش از ارسال اسکرین‌شات، اطلاعات محرمانه را بپوشان.
+
+<a id="help"></a>
+
+## عیب‌یابی
+
+| مشکل | چه چیزی را بررسی کنم؟ |
 | --- | --- |
-| TELEGRAM_BOT_TOKEN | Required |
-| AI_BASE_URL | https://api.openai.com/v1 or compatible Chat Completions base |
-| AI_API_KEY | Required for vision |
-| VISION_MODEL | Required vision model ID when enabled |
-| VISION_ENABLED | true |
-| WAKE_WORD | آیکیو |
-| MAX_IMAGE_SIZE_MB | 10 MiB per file, subject to Telegram download limits |
-| MAX_IMAGES_PER_REQUEST | 4 |
-| VISION_REQUESTS_PER_MINUTE | 5 per user |
-| VISION_IMAGES_PER_DAY | 50 per user over 24 hours |
+| ربات در گروه ساکت است | دسترسی گروه، تنظیمات Group Privacy، توکن و اجرای هم‌زمان چند نسخه را بررسی کن. |
+| ربات با AIQ فعال نمی‌شود | مقدار `WAKE_WORD` را به «آیکیو» برگردان و پردازش را دوباره اجرا کن. |
+| تحلیل خطا می‌دهد | شناسهٔ مدل، کلید API و پذیرش تصویر توسط سرویس را بررسی کن. برای تشخیص مشکل آلبوم با یک عکس کوچک شروع کن. |
+| ربات عکس قبلی را به یاد ندارد | در همان گروه و موضوع با همان حساب، روی تصویر اصلی ریپلای کن و نام ربات را بنویس. |
 
-Run `python -m unittest discover -v` for offline tests.
-See [architecture](ARCHITECTURE.md) and [acceptance criteria](ACCEPTANCE.md).
+## تست و توسعه
+
+پس از نصب وابستگی‌ها، تست‌ها را بدون توکن و اتصال به سرویس‌ها اجرا کن.
+
+```sh
+python -m unittest discover -v
+```
+
+تست‌ها با شبیه‌سازی تلگرام و مدل، تشخیص نام، مسیرهای ارسال عکس، جداسازی گفتگو، محدودیت مصرف و مدیریت خطا را بررسی می‌کنند. برای سنجش کیفیت استخراج متن، ترجمه و تحلیل نمودار با مدل واقعی، [معیارهای پذیرش](ACCEPTANCE.md) را ببین.
+
+[معماری و جریان داده](ARCHITECTURE.md) · [مجوز MIT](LICENSE)
