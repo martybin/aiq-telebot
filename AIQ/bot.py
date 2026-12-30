@@ -109,6 +109,8 @@ class Bot:
         raw = message.get("caption") or message.get("text", "")
         directed = self.wake.search(raw)
         question = self.wake.sub("", raw, count=1).strip(" ,،:!?؟")
+        if first.get("text") and self.members.handle(self.telegram, message, question, directed, key, now):
+            return
         items = [item for m in messages if (item := attachment(m))]
         reply = message.get("reply_to_message", {})
         previous = attachment(reply)

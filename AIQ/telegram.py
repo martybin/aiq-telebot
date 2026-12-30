@@ -55,3 +55,13 @@ class Telegram:
                            files={"document": (name, data, mime)}, timeout=60) as response:
             response.raise_for_status()
             return response.json()["result"]["message_id"]
+
+    def mention(self, message, name, target):
+        if isinstance(target, str):
+            return self.reply(message, f"{target} بیا 👋")
+        self.call("sendMessage", chat_id=message["chat"]["id"],
+                  reply_parameters={"message_id": message["message_id"]},
+                  text=f"{name} بیا 👋",
+                  entities=[{"type": "text_link", "offset": 0,
+                             "length": len(name.encode("utf-16-le")) // 2,
+                             "url": f"tg://user?id={target}"}])
