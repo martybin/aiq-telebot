@@ -3,7 +3,7 @@ import time
 from dataclasses import dataclass, field
 
 from .images import InvalidImage, attachment
-from .provider import VisionProvider
+from .provider import ConversationProvider
 from .telegram import Telegram
 
 
@@ -17,7 +17,7 @@ class Session:
 
 
 class Bot:
-    def __init__(self, config, telegram: Telegram, provider: VisionProvider | None):
+    def __init__(self, config, telegram: Telegram, provider: ConversationProvider | None):
         self.config = config
         self.telegram = telegram
         self.provider = provider
