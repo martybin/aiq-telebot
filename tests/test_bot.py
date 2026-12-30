@@ -67,8 +67,9 @@ class Routing(unittest.TestCase):
         self.send(message("آیکیو read", "x"))
         for change in ({"user": 2}, {"chat": -2}, {"topic": 4}):
             self.send(message("آیکیو translate", **change))
+            self.ai.analyze.assert_called_with("translate", [], [])
         self.send(message("آیکیو translate"))
-        self.assertEqual(self.ai.analyze.call_count, 2)
+        self.assertEqual(self.ai.analyze.call_count, 5)
         self.ai.analyze.assert_called_with("translate", [b"x"], [("read", "answer")])
 
     def test_failure(self):
@@ -88,7 +89,8 @@ class Routing(unittest.TestCase):
             self.assertEqual(self.ai.analyze.call_count, 2)
             clock.return_value = 800
             self.send(message("آیکیو translate"))
-            self.assertFalse(self.bot.sessions)
+            self.ai.analyze.assert_called_with("translate", [], [])
+            self.assertEqual(self.tg.image.call_count, 2)
 
     def test_disabled(self):
         self.bot.config = Settings(enabled=False)

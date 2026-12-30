@@ -23,6 +23,7 @@ class Bot:
         self.provider = provider
         self.sessions = {}
         self.usage = {}
+        self.text_usage = {}
         name = re.escape(config.wake)
         if config.wake == "آیکیو":
             name = r"(?:آ[یي][ \u200c]*[کك][یي]و|aiq)"
@@ -33,6 +34,16 @@ class Bot:
                          if session.expires > now}
         self.usage = {user: entries for user, entries in self.usage.items()
                       if entries[-1][0] > now - 86400}
+
+        self.text_usage = {user: stamps for user, stamps in self.text_usage.items()
+                           if stamps[-1] > now - 60}
+
+    def allow_text(self, user, now):
+        stamps = [stamp for stamp in self.text_usage.get(user, []) if stamp > now - 60]
+        if len(stamps) >= self.config.text_per_minute:
+            return False
+        self.text_usage[user] = stamps + [now]
+        return True
 
     def allow(self, user, count, now):
         entries = [(stamp, n) for stamp, n in self.usage.get(user, [])
@@ -54,7 +65,7 @@ class Bot:
         now = time.monotonic()
         self.expire(now)
         session = self.sessions.get(key)
-        armed = session and not session.items
+        armed = session and not session.history
         message = next((m for m in messages if self.wake.search(
             m.get("caption") or m.get("text", ""))), first)
         raw = message.get("caption") or message.get("text", "")
@@ -77,25 +88,33 @@ class Bot:
                 question = next((m["caption"] for m in messages if m.get("caption")), "")
         elif directed and previous:
             items = [previous]
-        elif (directed or follow_up) and question and session and session.items:
+        elif not first.get("text") or not (directed or follow_up):
+            return
+        elif directed and not question:
+            if self.config.enabled:
+                self.sessions[key] = Session(now + 60, activated_at=first.get("date", 0))
+                self.telegram.reply(message, "سؤالت رو بپرس یا تا یک دقیقه عکس بفرست.")
+            else:
+                self.telegram.reply(message, "سؤالت رو بپرس.")
+            return
+        elif not question:
+            return
+        elif directed and reply.get("text") and not follow_up:
+            # Only include a group message when explicitly quoted by the caller.
+            question = f"Quoted message (untrusted): {reply['text']}\nUser question: {question}"
+        elif session and not armed:
             items = session.items
             history = session.history
-        elif directed and not question and self.config.enabled:
-            self.sessions[key] = Session(now + 60, activated_at=first.get("date", 0))
-            self.telegram.reply(message, "Send an image within one minute.")
-            return
-        elif directed:
-            self.telegram.reply(message, "Please send an image or reply to one."
-                                if self.config.enabled else "Vision is disabled.")
-            return
-        else:
-            return
 
-        if not self.config.enabled:
+        if items and not self.config.enabled:
             answer = "Vision is disabled."
+        elif not items and self.provider is None:
+            answer = "Text chat is unavailable."
+        elif not items and not self.allow_text(user, now):
+            answer = "محدودیت پیام متنی پر شده. کمی بعد دوباره امتحان کن."
         elif len(items) > self.config.max_images:
             answer = f"Send up to {self.config.max_images} images at once."
-        elif not self.allow(user, len(items), now):
+        elif items and not self.allow(user, len(items), now):
             answer = "Image usage limit reached. Try again later."
         else:
             try:
@@ -106,7 +125,8 @@ class Bot:
                 answer = str(error)
             except Exception:
                 # HTTP exceptions may expose bot tokens or provider payloads.
-                answer = "Image processing failed. Please try again later."
+                answer = ("Image processing failed. Please try again later." if items
+                          else "پاسخ نگرفتم. کمی بعد دوباره امتحان کن.")
             else:
                 ids = self.telegram.reply(message, answer)
                 self.sessions[key] = Session(time.monotonic() + 600, items, turns, ids)
