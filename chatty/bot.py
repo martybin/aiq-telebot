@@ -23,7 +23,10 @@ class Bot:
         self.provider = provider
         self.sessions = {}
         self.usage = {}
-        self.wake = re.compile(r"(?<!\w)@?" + re.escape(config.wake) + r"(?!\w)", re.I)
+        name = re.escape(config.wake)
+        if config.wake == "آیکیو":
+            name = r"(?:آ[یي][ \u200c]*[کك][یي]و|aiq)"
+        self.wake = re.compile(r"(?<!\w)@?" + name + r"(?!\w)", re.I)
 
     def expire(self, now):
         self.sessions = {key: session for key, session in self.sessions.items()
