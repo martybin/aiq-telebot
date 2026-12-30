@@ -7,7 +7,7 @@ class Settings:
     enabled: bool = True
     max_bytes: int = 10 * 1024 * 1024
     max_images: int = 4
-    wake: str = "ChattyPatty"
+    wake: str = "آیکیو"
     per_minute: int = 5
     daily_images: int = 50
 
@@ -23,7 +23,7 @@ class Settings:
                 raise ValueError(f"{key} must be positive")
             return value
 
-        wake = os.getenv("WAKE_WORD", "ChattyPatty").strip()
+        wake = os.getenv("WAKE_WORD", cls.wake).strip()
         if not wake:
             raise ValueError("Empty wake word")
         return cls(

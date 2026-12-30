@@ -31,71 +31,72 @@ class Routing(unittest.TestCase):
         self.bot.handle(messages)
 
     def test_caption(self):
-        msg = message("chattypatty ترجمه کن", "a")
+        msg = message("آیکیو ترجمه کن", "a")
         self.send(msg)
         self.ai.analyze.assert_called_once_with("ترجمه کن", [b"a"], [])
         self.tg.reply.assert_called_once_with(msg, "answer")
 
     def test_reply(self):
-        msg = message("@ChattyPatty debug")
+        msg = message("آیکیو، debug")
         msg["reply_to_message"] = message("", "error", user=2)
         self.send(msg)
         self.ai.analyze.assert_called_once_with("debug", [b"error"], [])
 
     def test_activation(self):
-        self.send(message("ChattyPatty"))
+        self.send(message("آیکیو"))
         self.send(message("", "a", user=2))
         self.send(message("", "b"))
         self.send(message("", "c"))
         self.ai.analyze.assert_called_once_with("", [b"b"], [])
 
     def test_ignore_unrelated(self):
-        self.send(message("ChattyPattyish", "x"))
+        self.send(message("ChattyPatty", "old"))
+        self.send(message("آیکیوها", "x"))
         self.send(message("hello", "a"))
         self.tg.image.assert_not_called()
 
     def test_album(self):
         albums = Albums()
-        for idx, caption in enumerate(["", "ChattyPatty compare"]):
+        for idx, caption in enumerate(["", "آیکیو compare"]):
             albums.add(dict(message(caption, str(idx), mid=idx), media_group_id="g"), idx)
         self.assertEqual(list(albums.ready(1)), [])
         self.send(*next(albums.ready(2)))
         self.ai.analyze.assert_called_once_with("compare", [b"0", b"1"], [])
 
     def test_isolation(self):
-        self.send(message("ChattyPatty read", "x"))
+        self.send(message("آیکیو read", "x"))
         for change in ({"user": 2}, {"chat": -2}, {"topic": 4}):
-            self.send(message("ChattyPatty translate", **change))
-        self.send(message("ChattyPatty translate"))
+            self.send(message("آیکیو translate", **change))
+        self.send(message("آیکیو translate"))
         self.assertEqual(self.ai.analyze.call_count, 2)
         self.ai.analyze.assert_called_with("translate", [b"x"], [("read", "answer")])
 
     def test_failure(self):
         self.ai.analyze.side_effect = TimeoutError("secret")
-        self.send(message("ChattyPatty", "x"))
+        self.send(message("آیکیو", "x"))
         self.assertIn("failed", self.tg.reply.call_args.args[1])
         self.assertFalse(self.bot.sessions)
 
     def test_limits(self):
         self.bot.config = Settings(max_images=1, per_minute=1, daily_images=2)
         with patch("chatty.bot.time.monotonic", return_value=0) as clock:
-            self.send(message("ChattyPatty", "a"), message("", "b"))
+            self.send(message("آیکیو", "a"), message("", "b"))
             self.tg.image.assert_not_called()
             for stamp in (0, 5, 65, 130):
                 clock.return_value = stamp
-                self.send(message("ChattyPatty", "c"))
+                self.send(message("آیکیو", "c"))
             self.assertEqual(self.ai.analyze.call_count, 2)
             clock.return_value = 800
-            self.send(message("ChattyPatty translate"))
+            self.send(message("آیکیو translate"))
             self.assertFalse(self.bot.sessions)
 
     def test_disabled(self):
         self.bot.config = Settings(enabled=False)
-        self.send(message("ChattyPatty", "x"))
+        self.send(message("آیکیو", "x"))
         self.tg.image.assert_not_called()
 
     def test_reply_to_answer(self):
-        self.send(message("ChattyPatty read", "x"))
+        self.send(message("آیکیو read", "x"))
         reply = {"message_id": 99}
         self.send(dict(message("translate", user=2), reply_to_message=reply))
         self.send(dict(message("translate"), reply_to_message=reply))
@@ -103,6 +104,6 @@ class Routing(unittest.TestCase):
         self.ai.analyze.assert_called_with("translate", [b"x"], [("read", "answer")])
 
     def test_stale_activation_in_backlog(self):
-        self.send(dict(message("ChattyPatty"), date=100))
+        self.send(dict(message("آیکیو"), date=100))
         self.send(dict(message("", "x"), date=200))
         self.tg.image.assert_not_called()
