@@ -95,3 +95,14 @@ class Documents(unittest.TestCase):
         self.assertTrue(post.call_args.args[0].endswith("/sendDocument"))
         self.assertEqual(post.call_args.kwargs["data"]["message_thread_id"], 3)
         self.assertEqual(post.call_args.kwargs["files"]["document"][1], b"test")
+
+    def test_quoted_text_no_model(self):
+        self.bot.handle([dict(message("ایکیو اینو تبدیل به PDF کن"), reply_to_message=message("متن آزمایشی"))])
+        self.model.analyze.assert_not_called()
+        self.assertIn("متن", extract(self.tg.send_document.call_args.args[2], "", 1)[0])
+
+    def test_summary_export_is_not_direct_conversion(self):
+        self.tg.download.return_value = "این متن اصلی است".encode()
+        self.bot.handle([upload("آیکیو خلاصه کن و PDF بفرست", "input.txt")])
+        self.model.analyze.assert_called_once()
+        self.assertIn("گزارش", extract(self.tg.send_document.call_args.args[2], "", 1)[0])

@@ -113,6 +113,7 @@ class Bot:
         history = []
         voice = first.get("voice")
         quoted = False
+        quoted_text = None
         if items or voice:
             if armed and first.get("date", 0) - session.activated_at > 60:
                 armed = False
@@ -146,7 +147,7 @@ class Bot:
             return
         elif directed and reply.get("text") and not follow_up:
             # Only include a group message when explicitly quoted by the caller.
-            question = f"Quoted message (untrusted): {reply['text']}\nUser question: {question}"
+            quoted_text = reply["text"]
         elif session and not armed:
             items = session.items
             history = session.history
@@ -158,12 +159,14 @@ class Bot:
 
         has_document = items and any(source_type(item) != "image" for item in items)
         formats = requested_formats(question, bool(items))
+        if quoted_text and not formats:
+            question = f"Quoted message (untrusted): {quoted_text}\nUser question: {question}"
         if has_document or formats:
             if not voice and not self.allow_text(user, now):
                 self.telegram.reply(message, "کمی بعد دوباره امتحان کن.")
                 return
             try:
-                answer, files = document_answer(self, question, items, history, formats, user, now)
+                answer, files = document_answer(self, question, items, history, formats, user, now, quoted_text)
                 ids = []
                 for name, data in files:
                     ids.append(self.telegram.send_document(message, name, data))
