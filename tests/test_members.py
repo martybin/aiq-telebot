@@ -82,10 +82,10 @@ class Mentions(unittest.TestCase):
 
     def test_natural_request_is_local(self):
         self.see(person(23, "صادق رضایی"))
-        for text in ("ایکیو صادق بیاد", "آیکیو لطفا صادق رو تگ کن بیاد", "AIQ صادق بیا"):
+        for text in ("ایکیو صادق بیاد", "آیکیو لطفا صادق رو تگ کن بیاد", "AIQ صادق بیا", "ایکیو بگو صادق بیاد", "آیکیو تگ کن صادق"):
             self.bot.handle([message(text)])
             self.assertEqual(self.api.mention.call_args.args[1:], ("صادق رضایی", 23))
-        self.assertEqual(self.api.mention.call_count, 3)
+        self.assertEqual(self.api.mention.call_count, 5)
         self.bot.provider.analyze.assert_not_called()
 
     def test_no_guesses(self):
@@ -113,3 +113,9 @@ class Mentions(unittest.TestCase):
     def test_no_freeform_handle(self):
         with self.assertRaises(ValueError):
             Telegram("mock").mention(message(), "صادق", "@fake")
+
+    def test_generated_handles_cannot_ping(self):
+        api = Telegram("mock")
+        api.call = Mock(return_value={"message_id": 42})
+        api.reply(message(), "@guessed")
+        self.assertNotIn("@", api.call.call_args.kwargs["text"])

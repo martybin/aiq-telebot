@@ -1,4 +1,5 @@
 import json
+import re
 
 import requests
 
@@ -35,6 +36,9 @@ class Telegram:
         return data
 
     def reply(self, message, answer):
+        # Group mentions must go through mention(), never through generated prose.
+        if message["chat"]["id"] < 0:
+            answer = re.sub(r"(?<!\w)@(?=[a-zA-Z0-9_])", "＠", answer)
         ids = []
         for start in range(0, len(answer), 4000):
             sent = self.call(

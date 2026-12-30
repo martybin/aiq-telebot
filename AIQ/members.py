@@ -108,9 +108,12 @@ class Members:
         if not directed or chat >= 0:
             return False
         raw = question.translate(str.maketrans("يك", "یک")).strip(" ،!؟.")
+        raw_tag = re.sub(r"^(?:لطفاً? |به |بگو |می‌شه |میشه )+", "", raw)
         tag = re.fullmatch(
-            r"(?:لطفاً?\s+)?(.+?)(?:\s*(?:رو|را|و)?\s+(?:تگ\s*(?:کن|بزن)|منشن کن|صدا کن)(?:\s+.*)?"
-            r"|\s+(?:بیاد|بیاید|بیا)(?:\s+.*)?)", raw)
+            r"(.+?)(?:\s*(?:رو|را|و)?\s+(?:تگ\s*(?:کن|بزن)|منشن کن|صدا کن)(?:\s+.*)?"
+            r"|\s+(?:بیاد|بیاید|بیا)(?:\s+.*)?)", raw_tag)
+        if not tag:
+            tag = re.fullmatch(r"(?:تگ کن|صدا کن|منشن کن)\s+(.+)", raw_tag)
         define = re.fullmatch(r"(.+?)(?:\s+(?:رو|را|و))?\s+(?:ثبت کن|ذخیره کن|تعریف کن|یعنی|=)\s*(.*)", raw)
         remove = re.fullmatch(r"(.+?)\s+(?:رو |را )?فراموش کن", raw)
         if remove:
