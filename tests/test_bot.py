@@ -1,0 +1,94 @@
+import unittest
+from unittest.mock import Mock, patch
+
+from chatty.__main__ import Albums
+from chatty.bot import Bot
+from chatty.config import Settings
+
+
+def message(text="", photo=None, user=1, chat=-1, topic=3, mid=1):
+    result = {"chat": {"id": chat}, "from": {"id": user},
+              "message_id": mid, "message_thread_id": topic}
+    if photo:
+        result["photo"] = [{"file_id": photo, "width": 900, "height": 700},
+                           {"file_id": "small", "width": 90, "height": 70}]
+        result["caption"] = text
+    else:
+        result["text"] = text
+    return result
+
+
+class Routing(unittest.TestCase):
+    def setUp(self):
+        self.tg = Mock()
+        self.tg.image.side_effect = lambda item, limit: item["file_id"].encode()
+        self.ai = Mock()
+        self.ai.analyze.return_value = "answer"
+        self.bot = Bot(Settings(), self.tg, self.ai)
+
+    def send(self, *messages):
+        self.bot.handle(messages)
+
+    def test_caption(self):
+        msg = message("chattypatty ترجمه کن", "a")
+        self.send(msg)
+        self.ai.analyze.assert_called_once_with("ترجمه کن", [b"a"], [])
+        self.tg.reply.assert_called_once_with(msg, "answer")
+
+    def test_reply(self):
+        msg = message("@ChattyPatty debug")
+        msg["reply_to_message"] = message("", "error", user=2)
+        self.send(msg)
+        self.ai.analyze.assert_called_once_with("debug", [b"error"], [])
+
+    def test_activation(self):
+        self.send(message("ChattyPatty"))
+        self.send(message("", "a", user=2))
+        self.send(message("", "b"))
+        self.send(message("", "c"))
+        self.ai.analyze.assert_called_once_with("", [b"b"], [])
+
+    def test_ignore_unrelated(self):
+        self.send(message("ChattyPattyish", "x"))
+        self.send(message("hello", "a"))
+        self.tg.image.assert_not_called()
+
+    def test_album(self):
+        albums = Albums()
+        for idx, caption in enumerate(["", "ChattyPatty compare"]):
+            albums.add(dict(message(caption, str(idx), mid=idx), media_group_id="g"), idx)
+        self.assertEqual(list(albums.ready(1)), [])
+        self.send(*next(albums.ready(2)))
+        self.ai.analyze.assert_called_once_with("compare", [b"0", b"1"], [])
+
+    def test_isolation(self):
+        self.send(message("ChattyPatty read", "x"))
+        for change in ({"user": 2}, {"chat": -2}, {"topic": 4}):
+            self.send(message("ChattyPatty translate", **change))
+        self.send(message("ChattyPatty translate"))
+        self.assertEqual(self.ai.analyze.call_count, 2)
+        self.ai.analyze.assert_called_with("translate", [b"x"], [("read", "answer")])
+
+    def test_failure(self):
+        self.ai.analyze.side_effect = TimeoutError("secret")
+        self.send(message("ChattyPatty", "x"))
+        self.assertIn("failed", self.tg.reply.call_args.args[1])
+        self.assertFalse(self.bot.sessions)
+
+    def test_limits(self):
+        self.bot.config = Settings(max_images=1, per_minute=1, daily_images=2)
+        with patch("chatty.bot.time.monotonic", return_value=0) as clock:
+            self.send(message("ChattyPatty", "a"), message("", "b"))
+            self.tg.image.assert_not_called()
+            for stamp in (0, 5, 65, 130):
+                clock.return_value = stamp
+                self.send(message("ChattyPatty", "c"))
+            self.assertEqual(self.ai.analyze.call_count, 2)
+            clock.return_value = 800
+            self.send(message("ChattyPatty translate"))
+            self.assertFalse(self.bot.sessions)
+
+    def test_disabled(self):
+        self.bot.config = Settings(enabled=False)
+        self.send(message("ChattyPatty", "x"))
+        self.tg.image.assert_not_called()
