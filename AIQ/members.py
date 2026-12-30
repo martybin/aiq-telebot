@@ -22,7 +22,7 @@ class Members:
                 chat INTEGER, owner INTEGER, alias TEXT, target TEXT,
                 PRIMARY KEY(chat, owner, alias));
         """)
-        self.pending = {}
+
 
     def __del__(self):
         if hasattr(self, "db"):
@@ -66,116 +66,95 @@ class Members:
         if not key:
             return []
         if not name.startswith("@"):
-            saved = self.db.execute("SELECT target FROM aliases WHERE chat=? AND owner=? AND alias=?",
-                                    (chat, owner, key)).fetchone()
+            # Older versions allowed arbitrary @handles. Only use numeric bindings.
+            saved = self.db.execute("""
+                SELECT m.* FROM aliases a JOIN members m
+                ON a.chat=m.chat AND a.target=CAST(m.uid AS TEXT)
+                WHERE a.chat=? AND a.owner=? AND a.alias=?
+            """, (chat, owner, key)).fetchone()
             if saved:
-                return [saved[0]]
-        rows = self.db.execute("SELECT * FROM members WHERE chat=?", (chat,)).fetchall()
-        handle = name.lstrip("@").lower()
-        exact = [row for row in rows if row["username"] == handle]
+                return [saved]
+        handle = name.removeprefix("@").casefold()
+        exact = self.db.execute("SELECT * FROM members WHERE chat=? AND username=? AND username<>''",
+                                (chat, handle)).fetchall()
         if exact or name.startswith("@"):
             return exact
-        for field in ("username", "name"):
-            matches = [row for row in rows if key in normalize(row[field])]
-            if matches:
-                return matches
-        return []
+        rows = self.db.execute("SELECT * FROM members WHERE chat=?", (chat,)).fetchall()
+        # Match whole components: "ali" must not select "alireza".
+        matches = []
+        for row in rows:
+            parts = re.findall(r"[^\W_]+", row["name"] + " " + row["username"])
+            if key == normalize(row["name"]) or key in map(normalize, parts):
+                matches.append(row)
+        return matches
 
-    def resolve(self, telegram, chat, target):
-        if target.startswith("@"):
-            found = self.lookup(chat, None, target)
-            if not found:
-                return target
-            target = str(found[0]["uid"])
-        member = telegram.call("getChatMember", chat_id=chat, user_id=int(target))
+    def verify(self, telegram, chat, uid):
+        try:
+            member = telegram.call("getChatMember", chat_id=chat, user_id=uid)
+        except Exception:
+            return None
         with self.db:
             if member["status"] in ("left", "kicked") or member.get("is_member") is False:
-                self.remove(chat, int(target))
+                self.remove(chat, uid)
                 return None
             user = member["user"]
-            if user.get("is_bot"):
+            if user.get("is_bot") or user["id"] != uid:
                 return None
             self.remember(chat, user)
-            return user["id"]
+            return uid
 
-    def handle(self, telegram, message, question, directed, key, now):
+    def handle(self, telegram, message, question, directed, key):
         chat, _, owner = key
-        if chat >= 0:
+        if not directed or chat >= 0:
             return False
-        self.pending = {k: v for k, v in self.pending.items() if v[0] > now}
-        pending = self.pending.get(key)
-        reply = message.get("reply_to_message", {})
-        prompt_reply = pending and reply.get("message_id") in pending[2]
         raw = question.translate(str.maketrans("يك", "یک")).strip(" ،!؟.")
-        if not directed and not prompt_reply:
-            return False
-
-        tag = re.fullmatch(r"(?:لطفا[ً]? )?(.+?)\s*(?:رو|را|و)?\s+تگ\s*(?:کن|بزن)(?:\s+.*)?", raw)
-        define = re.fullmatch(r"(.+?)\s*(?:رو|را|و)?\s+(?:ثبت کن|ذخیره کن|تعریف کن|یعنی|=)\s*(.*)", raw)
+        tag = re.fullmatch(
+            r"(?:لطفاً?\s+)?(.+?)(?:\s*(?:رو|را|و)?\s+(?:تگ\s*(?:کن|بزن)|منشن کن|صدا کن)(?:\s+.*)?"
+            r"|\s+(?:بیاد|بیاید|بیا)(?:\s+.*)?)", raw)
+        define = re.fullmatch(r"(.+?)(?:\s+(?:رو|را|و))?\s+(?:ثبت کن|ذخیره کن|تعریف کن|یعنی|=)\s*(.*)", raw)
         remove = re.fullmatch(r"(.+?)\s+(?:رو |را )?فراموش کن", raw)
-        if not (tag or define or remove or pending):
-            return False
         if remove:
             with self.db:
                 self.db.execute("DELETE FROM aliases WHERE chat=? AND owner=? AND alias=?",
                                 (chat, owner, normalize(remove[1])))
-            self.pending.pop(key, None)
             telegram.reply(message, "اسم دستی حذف شد.")
             return True
-
-        if tag:
-            name = tag[1].strip()
-            if not 1 <= len(name) <= 64 or not normalize(name):
-                telegram.reply(message, "مثلاً بنویس «ایکیو صادق رو تگ کن».")
-                return True
-            matches = self.lookup(chat, owner, name)
-            self.pending.pop(key, None)
-            if len(matches) == 1:
-                hit = matches[0]
-                target = hit if isinstance(hit, str) else str(hit["uid"])
-                try:
-                    uid = self.resolve(telegram, chat, target)
-                except Exception:
-                    telegram.reply(message, "عضویت رو نتونستم بررسی کنم. کمی بعد دوباره امتحان کن یا دسترسی ادمین ربات رو بررسی کن.")
-                    return True
-                if uid:
-                    telegram.mention(message, name, uid)
-                    return True
-            if len(matches) > 1:
-                choices = ["@" + row["username"] if row["username"] else row["name"] for row in matches[:5]]
-                reason = "چند نفر پیدا کردم: " + "، ".join(choices)
-            else:
-                reason = f"«{name}» رو توی این گروه پیدا نکردم."
-            ids = telegram.reply(message, reason + " روی همین پیام ریپلای کن و @username یا آیدی عددی بده. "
-                                 f"یا روی پیام خودش بنویس «آیکیو {name} رو ثبت کن».")
-            self.pending[key] = (now + 300, name, ids)
-            return True
-
         if define:
             name, value = define.groups()
-        elif pending and (prompt_reply or re.fullmatch(r"@[A-Za-z0-9_]+|[0-9۰-۹]+", raw)):
-            name, value = pending[1], raw
-        else:
-            return False
-        person = reply.get("from", {})
-        if (not value and person.get("id") and not person.get("is_bot")
-                and not reply.get("sender_chat") and reply.get("chat", {}).get("id", chat) == chat):
-            value = str(person["id"])
-        if not normalize(name) or len(name) > 64 or not re.fullmatch(r"@[a-zA-Z0-9_]{1,32}|[0-9۰-۹]{1,16}", value):
-            telegram.reply(message, "روی پیام شخص ریپلای کن یا بنویس «ایکیو صادق یعنی @username».")
+            reply = message.get("reply_to_message", {})
+            person = reply.get("from", {})
+            if (not value and not person.get("is_bot") and not reply.get("sender_chat")
+                    and reply.get("chat", {}).get("id", chat) == chat):
+                value = str(person.get("id", ""))
+            uid = None
+            if re.fullmatch(r"@[a-zA-Z0-9_]{1,32}", value):
+                found = self.lookup(chat, owner, value)
+                if len(found) == 1:
+                    uid = found[0]["uid"]
+            elif re.fullmatch(r"[0-9۰-۹]{1,16}", value):
+                uid = int(value)
+            if not uid or not normalize(name) or len(name) > 64 or not self.verify(telegram, chat, uid):
+                telegram.reply(message, "نمی‌دونم")
+                return True
+            if value.startswith("@") and not self.lookup(chat, owner, value):
+                telegram.reply(message, "نمی‌دونم")
+                return True
+            with self.db:
+                self.db.execute("INSERT OR REPLACE INTO aliases VALUES(?,?,?,?)",
+                                (chat, owner, normalize(name), str(uid)))
+            telegram.reply(message, "اسم رو برای تو در همین گروه ذخیره کردم.")
             return True
-        target = value.lower() if value.startswith("@") else str(int(value))
-        try:
-            resolved = self.resolve(telegram, chat, target)
-        except Exception:
-            resolved = None
-        if not resolved:
-            telegram.reply(message, "عضویت این آیدی تأیید نشد. یوزرنیم رو با @ بفرست.")
+        if tag:
+            name = tag[1].strip()
+            hits = self.lookup(chat, owner, name) if len(name) <= 64 else []
+            if len(hits) == 1:
+                uid = hits[0]["uid"]
+                if self.verify(telegram, chat, uid):
+                    # Recheck after refreshing a possibly stale name or handle.
+                    current = self.lookup(chat, owner, name)
+                    if len(current) == 1 and current[0]["uid"] == uid:
+                        telegram.mention(message, current[0]["name"], uid)
+                        return True
+            telegram.reply(message, "نمی‌دونم")
             return True
-        with self.db:
-            self.db.execute("INSERT OR REPLACE INTO aliases VALUES(?,?,?,?)",
-                            (chat, owner, normalize(name), str(resolved)))
-        self.pending.pop(key, None)
-        note = " (عضویت این یوزرنیم هنوز بررسی نشده)" if isinstance(resolved, str) else ""
-        telegram.reply(message, f"«{name}» رو برای تو در همین گروه ذخیره کردم.{note}")
-        return True
+        return False

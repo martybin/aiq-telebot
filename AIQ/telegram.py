@@ -57,8 +57,8 @@ class Telegram:
             return response.json()["result"]["message_id"]
 
     def mention(self, message, name, target):
-        if isinstance(target, str):
-            return self.reply(message, f"{target} بیا 👋")
+        if type(target) is not int or target <= 0:
+            raise ValueError("A numeric Telegram user ID is required")
         self.call("sendMessage", chat_id=message["chat"]["id"],
                   reply_parameters={"message_id": message["message_id"]},
                   text=f"{name} بیا 👋",
