@@ -88,3 +88,10 @@ class Transport(unittest.TestCase):
             result.load()
             self.assertEqual(result.size, (256, 160))
             self.assertEqual(result.format, "JPEG")
+
+    def test_stt(self, post, get):
+        post.return_value.__enter__.return_value.json.return_value = {"text": " سلام "}
+        client = ChatCompletions("https://api.x.ai/v1/", "mock", "vision")
+        self.assertEqual(client.transcribe(b"audio"), "سلام")
+        self.assertEqual(post.call_args.args[0], "https://api.x.ai/v1/stt")
+        self.assertEqual(post.call_args.kwargs["files"]["file"][1], b"audio")

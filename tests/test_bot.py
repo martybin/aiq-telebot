@@ -195,3 +195,51 @@ class Routing(unittest.TestCase):
         self.send(dict(message("why", topic=None), message_thread_id=1,
                        reply_to_message={"message_id": 99}))
         self.ai.analyze.assert_called_with("why", [], [("explain", "answer")])
+
+    def voice(self, **fields):
+        self.tg.download.return_value = b"OggS123OpusHead"
+        self.ai.transcribe.return_value = "سلام"
+        return dict(message(), voice=dict(file_id="v", duration=12, **fields))
+
+    def test_voice_activation(self):
+        voice = self.voice()
+        self.send(voice)
+        self.send(message("ایکیو"))
+        self.send(dict(voice, **{"from": {"id": 2}}))
+        self.send(dict(voice, date=61))
+        self.tg.download.assert_not_called()
+        self.send(message("ایکیو"))
+        self.send(voice)
+        self.send(voice)
+        self.ai.transcribe.assert_called_once_with(b"OggS123OpusHead")
+        self.ai.analyze.assert_called_once_with("سلام", [], [])
+        self.send(message("AIQ ادامه"))
+        self.ai.analyze.assert_called_with("ادامه", [], [("سلام", "answer")])
+
+    def test_quote_voice(self):
+        reply = self.voice()
+        self.send(dict(message("خلاصه کن"), reply_to_message=reply))
+        self.tg.download.assert_not_called()
+        self.send(dict(message("آیکیو خلاصه کن"), reply_to_message=reply))
+        prompt = self.ai.analyze.call_args.args[0]
+        self.assertIn("سلام", prompt)
+        self.assertIn("خلاصه کن", prompt)
+
+    def test_voice_limits(self):
+        voice = self.voice()
+        for change in ({"duration": 181}, {"file_size": 6000000}):
+            self.send(dict(message("AIQ"), reply_to_message=dict(voice, voice=change)))
+        self.bot.config = Settings(voice=False)
+        self.send(dict(message("AIQ"), reply_to_message=voice))
+        self.tg.download.assert_not_called()
+
+    def test_voice_errors(self):
+        request = dict(message("AIQ"), reply_to_message=self.voice())
+        self.tg.download.return_value = b"bad"
+        self.send(request)
+        self.ai.transcribe.assert_not_called()
+        self.tg.download.return_value = b"OggS123OpusHead"
+        self.ai.transcribe.side_effect = TimeoutError("secret")
+        self.send(request)
+        self.assertNotIn("secret", self.tg.reply.call_args.args[1])
+        self.ai.analyze.assert_not_called()
