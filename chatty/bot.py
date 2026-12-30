@@ -1,0 +1,102 @@
+import re
+import time
+from dataclasses import dataclass, field
+
+from .images import InvalidImage, attachment
+from .provider import VisionProvider
+from .telegram import Telegram
+
+
+@dataclass
+class Session:
+    expires: float
+    items: list = field(default_factory=list)
+    history: list = field(default_factory=list)
+
+
+class Bot:
+    def __init__(self, config, telegram: Telegram, provider: VisionProvider | None):
+        self.config = config
+        self.telegram = telegram
+        self.provider = provider
+        self.sessions = {}
+        self.usage = {}
+        self.wake = re.compile(r"(?<!\w)@?" + re.escape(config.wake) + r"(?!\w)", re.I)
+
+    def expire(self, now):
+        self.sessions = {key: session for key, session in self.sessions.items()
+                         if session.expires > now}
+        self.usage = {user: entries for user, entries in self.usage.items()
+                      if entries[-1][0] > now - 86400}
+
+    def allow(self, user, count, now):
+        entries = [(stamp, n) for stamp, n in self.usage.get(user, [])
+                   if stamp > now - 86400]
+        if sum(stamp > now - 60 for stamp, _ in entries) >= self.config.per_minute:
+            return False
+        if sum(n for _, n in entries) + count > self.config.daily_images:
+            return False
+        self.usage[user] = entries + [(now, count)]
+        return True
+
+    def handle(self, messages):
+        first = messages[0]
+        sender = first.get("from", {})
+        if not sender.get("id") or sender.get("is_bot") or first.get("sender_chat"):
+            return
+        user = sender["id"]
+        key = (first["chat"]["id"], first.get("message_thread_id"), user)
+        now = time.monotonic()
+        self.expire(now)
+        session = self.sessions.get(key)
+        armed = session and not session.items
+        message = next((m for m in messages if self.wake.search(
+            m.get("caption") or m.get("text", ""))), first)
+        raw = message.get("caption") or message.get("text", "")
+        directed = self.wake.search(raw)
+        question = self.wake.sub("", raw, count=1).strip(" ,،:!?؟")
+        items = [item for m in messages if (item := attachment(m))]
+        reply = message.get("reply_to_message", {})
+        previous = attachment(reply)
+        history = []
+        if items:
+            if not (directed or armed):
+                return
+            if armed:
+                self.sessions.pop(key)
+            if not directed:
+                question = next((m["caption"] for m in messages if m.get("caption")), "")
+        elif directed and previous:
+            items = [previous]
+        elif directed and question and session and session.items:
+            items = session.items
+            history = session.history
+        elif directed and not question and self.config.enabled:
+            self.sessions[key] = Session(now + 60)
+            self.telegram.reply(message, "Send an image within one minute.")
+            return
+        elif directed:
+            self.telegram.reply(message, "Please send an image or reply to one."
+                                if self.config.enabled else "Vision is disabled.")
+            return
+        else:
+            return
+
+        if not self.config.enabled:
+            answer = "Vision is disabled."
+        elif len(items) > self.config.max_images:
+            answer = f"Send up to {self.config.max_images} images at once."
+        elif not self.allow(user, len(items), now):
+            answer = "Image usage limit reached. Try again later."
+        else:
+            try:
+                images = [self.telegram.image(item, self.config.max_bytes) for item in items]
+                answer = self.provider.analyze(question, images, history)
+                self.sessions[key] = Session(time.monotonic() + 600, items,
+                                             (history + [(question, answer)])[-4:])
+            except InvalidImage as error:
+                answer = str(error)
+            except Exception:
+                # HTTP exceptions may expose bot tokens or provider payloads.
+                answer = "Image processing failed. Please try again later."
+        self.telegram.reply(message, answer)
