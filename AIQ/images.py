@@ -23,7 +23,7 @@ def prepare(data, mime, limit):
     check_size(len(data), limit)
     try:
         with Image.open(BytesIO(data), formats=["JPEG", "PNG", "WEBP"]) as source:
-            if source.width * source.height > 24000000 or source.is_animated:
+            if source.width * source.height > 24000000 or getattr(source, "is_animated", False):
                 raise InvalidImage("Please send a still image up to 24 megapixels.")
             if mime and source.get_format_mimetype() != mime:
                 raise InvalidImage("The file type does not match the image.")
