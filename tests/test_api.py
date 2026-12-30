@@ -76,3 +76,15 @@ class Transport(unittest.TestCase):
                     {"role": "user", "content": "ادامه بده"},
                 ])
         get.assert_not_called()
+
+    def test_telegram_jpeg_photo(self, post, get):
+        post.return_value.__enter__.return_value.json.return_value = {
+            "result": {"file_path": "photos/test.jpg"}}
+        stream = BytesIO()
+        Image.new("RGB", (256, 160), "blue").save(stream, "JPEG")
+        get.return_value.__enter__.return_value.iter_content.return_value = [stream.getvalue()]
+        data = self.api.image({"file_id": "photo"}, 100000)
+        with Image.open(BytesIO(data)) as result:
+            result.load()
+            self.assertEqual(result.size, (256, 160))
+            self.assertEqual(result.format, "JPEG")
