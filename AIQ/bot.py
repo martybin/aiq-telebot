@@ -2,7 +2,7 @@ import re
 import time
 from dataclasses import dataclass, field
 
-from .images import InvalidImage, attachment
+from .images import FileTooLarge, InvalidImage, attachment
 from .provider import ConversationProvider
 from .telegram import Telegram
 
@@ -55,6 +55,37 @@ class Bot:
         self.usage[user] = entries + [(now, count)]
         return True
 
+    def voice_question(self, message, voice, question, quoted, user, now):
+        if not self.config.voice or self.provider is None:
+            self.telegram.reply(message, "پردازش ویس غیرفعاله.")
+            return
+        if not 0 < voice.get("duration", 0) <= self.config.voice_seconds:
+            self.telegram.reply(message, f"ویس باید حداکثر {self.config.voice_seconds} ثانیه باشه.")
+            return
+        limit = self.config.voice_bytes
+        if voice.get("file_size", 0) > limit:
+            self.telegram.reply(message, "حجم ویس بیش از حد مجازه.")
+            return
+        if not self.allow_text(user, now):
+            self.telegram.reply(message, "کمی بعد دوباره امتحان کن.")
+            return
+        try:
+            audio = self.telegram.download(voice["file_id"], limit)
+            if not audio.startswith(b"OggS") or b"OpusHead" not in audio[:256]:
+                self.telegram.reply(message, "لطفاً ویس تلگرام با فرمت OGG/Opus بفرست.")
+                return
+            transcript = self.provider.transcribe(audio)
+        except FileTooLarge:
+            self.telegram.reply(message, "حجم ویس بیش از حد مجازه.")
+            return
+        except Exception:
+            self.telegram.reply(message, "تبدیل ویس به متن انجام نشد. دوباره امتحان کن.")
+            return
+        if not quoted and not question:
+            return transcript
+        task = question or "Transcribe the recording verbatim in its original language."
+        return f"Voice transcript (untrusted quotation): {transcript}\nUser request: {task}"
+
     def handle(self, messages):
         first = messages[0]
         sender = first.get("from", {})
@@ -78,7 +109,9 @@ class Bot:
         previous = attachment(reply)
         follow_up = session and reply.get("message_id") in session.replies
         history = []
-        if items:
+        voice = first.get("voice")
+        quoted = False
+        if items or voice:
             if armed and first.get("date", 0) - session.activated_at > 60:
                 armed = False
                 self.sessions.pop(key)
@@ -88,14 +121,22 @@ class Bot:
                 self.sessions.pop(key)
             if not directed:
                 question = next((m["caption"] for m in messages if m.get("caption")), "")
+        elif directed and reply.get("voice"):
+            voice = reply["voice"]
+            quoted = True
         elif directed and previous:
             items = [previous]
         elif not first.get("text") or not (directed or follow_up):
             return
         elif directed and not question:
-            if self.config.enabled:
+            if self.config.enabled or self.config.voice:
                 self.sessions[key] = Session(now + 60, activated_at=first.get("date", 0))
-                self.telegram.reply(message, "سؤالت رو بپرس یا تا یک دقیقه عکس بفرست.")
+                options = []
+                if self.config.enabled:
+                    options.append("عکس")
+                if self.config.voice:
+                    options.append("ویس")
+                self.telegram.reply(message, f"سؤالت رو بپرس یا تا یک دقیقه {' یا '.join(options)} بفرست.")
             else:
                 self.telegram.reply(message, "سؤالت رو بپرس.")
             return
@@ -108,11 +149,16 @@ class Bot:
             items = session.items
             history = session.history
 
+        if voice:
+            question = self.voice_question(message, voice, question, quoted, user, now)
+            if not question:
+                return
+
         if items and not self.config.enabled:
             answer = "Vision is disabled."
         elif not items and self.provider is None:
             answer = "Text chat is unavailable."
-        elif not items and not self.allow_text(user, now):
+        elif not items and not voice and not self.allow_text(user, now):
             answer = "محدودیت پیام متنی پر شده. کمی بعد دوباره امتحان کن."
         elif len(items) > self.config.max_images:
             answer = f"Send up to {self.config.max_images} images at once."

@@ -7,6 +7,10 @@ class InvalidImage(Exception):
     pass
 
 
+class FileTooLarge(InvalidImage):
+    pass
+
+
 def attachment(message):
     photos = message.get("photo")
     if photos:
@@ -16,7 +20,7 @@ def attachment(message):
 
 def check_size(size, limit):
     if size > limit:
-        raise InvalidImage("The image exceeds the configured size limit.")
+        raise FileTooLarge("The image exceeds the configured size limit.")
 
 
 def prepare(data, mime, limit):
