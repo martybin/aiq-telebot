@@ -85,6 +85,8 @@ class Documents(unittest.TestCase):
 
     def test_intent(self):
         self.assertEqual(requested_formats("PDF رو خلاصه کن", True), set())
+        self.assertEqual(requested_formats("این PDF رو توضیح بده", True), set())
+        self.assertEqual(requested_formats("در ورد بنویس و فقط PDF رو بفرست"), {"pdf"})
         self.assertEqual(requested_formats("این ورد رو تبدیل به PDF کن", True), {"pdf"})
         self.assertEqual(requested_formats("این رو توی ورد بنویس"), {"docx"})
 
@@ -106,3 +108,9 @@ class Documents(unittest.TestCase):
         self.bot.handle([upload("آیکیو خلاصه کن و PDF بفرست", "input.txt")])
         self.model.analyze.assert_called_once()
         self.assertIn("گزارش", extract(self.tg.send_document.call_args.args[2], "", 1)[0])
+
+    def test_chart_on_text_page(self):
+        pdf = to_pdf(b"A chart on the page", ".txt")
+        text, images = extract(pdf, "نمودار صفحه ۱ رو توضیح بده", 1)
+        self.assertIn("chart", text)
+        self.assertEqual(len(images), 1)

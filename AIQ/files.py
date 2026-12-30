@@ -16,9 +16,15 @@ def requested_formats(question, attached=False):
     word = WORD.search(question)
     if not (pdf or word):
         return set()
+    # Mentioning the source format in a reading question is not an export request.
+    if attached and needs_analysis(question) and not re.search(
+            r"بفرست|خروجی|بساز|تحویل|توی? (?:ورد|وورد|pdf)|به صورت|در قالب|export|send", question, re.I):
+        return set()
     if not ACTION.search(question) and not (attached and (
             PDF.fullmatch(question) or re.search(r"(?:pdf|اف)ش? کن$", question, re.I))):
         return set()
+    if pdf and word and re.search(r"فقط (?:فایل )?(?:pdf|پی[ ‌]*دی[ ‌]*اف)", question, re.I):
+        return {"pdf"}
     if pdf and word and CONVERT.search(question):
         return {"pdf"} if pdf.start() > word.start() else {"docx"}
     formats = set()

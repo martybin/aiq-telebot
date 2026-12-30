@@ -158,6 +158,8 @@ def to_pdf(data, kind):
 
 def extract(data, question, max_images):
     match = re.search(r"(?:صفحه(?:‌های|‌ی| ی)?|pages?)\s*(\d+)(?:\s*(?:تا|[-–])\s*(\d+))?", question, re.I)
+    if match and any(v and len(v) > 6 for v in match.groups()):
+        raise DocumentError("شمارهٔ صفحه معتبر نیست.")
     first = int(match[1]) if match else 1
     last = int(match[2] or first) if match else MAX_PAGES + 1
     if first < 1 or first > last or (match and last - first >= MAX_PAGES):
@@ -173,13 +175,14 @@ def extract(data, question, max_images):
         pages = output.read_text().removesuffix("\f").split("\f")
         if len(pages) > MAX_PAGES or sum(map(len, pages)) > MAX_TEXT:
             raise DocumentError("بازهٔ کوچک‌تری مشخص کن، مثلاً صفحه ۱ تا ۵.")
+        visual = re.search(r"نمودار|تصویر|عکس|شکل|جدول|chart|diagram|figure|table", question, re.I)
         parts, scans = [], []
         for number, page in enumerate(pages, first):
             if page.strip():
                 parts.append(f"[page {number}] {page.strip()}")
-            else:
+            if not page.strip() or visual:
                 if len(scans) >= max_images:
-                    raise DocumentError("برای صفحات اسکن‌شده بازهٔ کوچک‌تری انتخاب کن.")
+                    raise DocumentError("برای بررسی تصویری بازهٔ کوچک‌تری از صفحات را انتخاب کن.")
                 run(folder, "pdftoppm", "-f", str(number), "-l", str(number), "-singlefile",
                     "-scale-to", "1500", "-jpeg", str(path), "scan")
                 scans.append((folder / "scan.jpg").read_bytes())
