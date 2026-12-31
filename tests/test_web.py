@@ -71,7 +71,7 @@ class SearchRouting(unittest.TestCase):
 
     def test_intents(self):
         for query in ("امروز هوا چطوره", "آخرین خبر چیه", "جست‌وجو کن", "قیمت دلار الان",
-                      "خبر رو با لینک بگو", "latest news"):
+                      "خبر رو با لینک بگو", "latest news", "دلار چنده", "هوای تهران چطوره"):
             self.assertTrue(needs_search(query), query)
         for query in ("سلام", "بدون جستجو قیمت دلار رو توضیح بده", "جستجوی دودویی چیه"):
             self.assertFalse(needs_search(query), query)
@@ -101,3 +101,12 @@ class SearchRouting(unittest.TestCase):
         self.bot.handle([message("AIQ latest news")])
         self.bot.handle([message("AIQ today")])
         self.ai.search.assert_called_once()
+
+    def test_weather_followup(self):
+        self.ai.search.return_value = "تاریخ جست‌وجو (UTC): 2026-05-20"
+        self.bot.handle([message("ایکیو هوای شیراز امروز چطوره")])
+        self.bot.handle([dict(message("تهران چطور"), reply_to_message={"message_id": 55})])
+        self.assertIn("شیراز", self.ai.search.call_args.args[0])
+        self.assertIn("تهران", self.ai.search.call_args.args[0])
+        self.bot.handle([message("آیکیو بدون سرچ چطور درس بخونم")])
+        self.ai.analyze.assert_called_once()

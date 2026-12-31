@@ -7,12 +7,31 @@ class SearchError(Exception):
     pass
 
 
+def opted_out(question):
+    return re.search(r"بدون (?:جست\s*و?\s*جو|سرچ|وب)|(?:سرچ|جست\s*و?\s*جو) نکن|don't search|no web",
+                     question.replace("‌", " "), re.I)
+
+
+def followup_query(question, history):
+    if not history or opted_out(question):
+        return None
+    previous, answer = history[-1]
+    if re.search(r"منبعش|منابعش|همین موضوع|همون موضوع|sources?\?", question, re.I):
+        return previous
+    if "تاریخ جست‌وجو (UTC):" in answer and re.search(
+            r"چطور|چی میشه|فردا|دیروز|پس فردا|هفته بعد|what about|tomorrow", question, re.I):
+        return previous
+    return None
+
+
 def needs_search(question):
     value = question.casefold().translate(str.maketrans("يك", "یک")).replace("‌", " ")
-    if re.search(r"بدون (?:جستجو|جست و جو|سرچ)|سرچ نکن|جستجو نکن|don't search|no web", value):
+    if opted_out(value):
         return False
     return bool(re.search(
         r"(?:سرچ|جست\s*و?\s*جو|گوگل)\s*(?:کن|بزن|بگیر)|(?:در|توی|از) (?:وب|اینترنت|گوگل) "
+        r"|(?:دلار|طلا|سکه|یورو|بیت کوین|تتر).{0,18}(?:چند|چقد)|(?:آب و هوا|هوای) .{1,40}(?:چطور|چجور|چنده|چطوره)"
+        r"|(?:الان|این روزها).*(?:کیست|کجاست|چقدر|کی هست)|(?:رئیس جمهور|رییس جمهور|وزیر|مدیرعامل).*(?:کیه|کیست)"
         r"|وب رو بگرد|هواشناسی|قیمت\s+.{1,45}(?:چند|چقد|بگو)|چه خبر از|خبر روز|به روزترین"
         r"|با (?:لینک|ذکر منبع|منبع)|منبعش|منابعش|آخرین (?:خبر|نسخه|قیمت|وضعیت|نتیجه|تغییر)"
         r"|جدیدترین|اخبار|خبرهای|نرخ روز|قیمت (?:روز|لحظه|دلار|طلا|بیت)|وضعیت فعلی"

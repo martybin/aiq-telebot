@@ -8,7 +8,7 @@ from .documents import DocumentError
 from .images import FileTooLarge, InvalidImage, attachment
 from .provider import ConversationProvider
 from .telegram import Telegram
-from .web import needs_search
+from .web import followup_query, needs_search
 
 
 @dataclass
@@ -164,7 +164,8 @@ class Bot:
                 return
 
         # Classify the caller's request before adding any quoted group content.
-        search = not items and needs_search(question)
+        previous_query = followup_query(question, history) if not items else None
+        search = not items and (needs_search(question) or bool(previous_query))
         has_document = items and any(source_type(item) != "image" for item in items)
         formats = requested_formats(question, bool(items))
         if quoted_text and not formats:
@@ -209,8 +210,8 @@ class Bot:
                 images = [self.telegram.image(item, self.config.max_bytes) for item in items]
                 if search:
                     query = question
-                    if history and re.search(r"منبعش|منابعش|همین موضوع|همون موضوع|چطور|what about|sources?\?", question, re.I):
-                        query = f"Previous question: {history[-1][0]}\nCurrent request: {question}"
+                    if previous_query:
+                        query = f"Previous question: {previous_query}\nCurrent request: {question}"
                     answer = self.provider.search(query)
                 else:
                     answer = self.provider.analyze(question, images, history)
