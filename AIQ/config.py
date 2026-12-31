@@ -11,6 +11,7 @@ class Settings:
     per_minute: int = 5
     daily_images: int = 50
     text_per_minute: int = 10
+    web: bool = True
     voice: bool = True
     voice_seconds: int = 180
     voice_bytes: int = 5 * 1024 * 1024
@@ -43,6 +44,7 @@ class Settings:
             positive("VISION_REQUESTS_PER_MINUTE", 5),
             positive("VISION_IMAGES_PER_DAY", 50),
             positive("TEXT_REQUESTS_PER_MINUTE", 10),
+            flag("WEB_SEARCH_ENABLED", "true" if grok else "false"),
             flag("VOICE_ENABLED", "true" if grok else "false"),
             positive("MAX_VOICE_SECONDS", 180),
             positive("MAX_VOICE_SIZE_MB", 5) * 1024 * 1024,

@@ -8,6 +8,7 @@ from .documents import DocumentError
 from .images import FileTooLarge, InvalidImage, attachment
 from .provider import ConversationProvider
 from .telegram import Telegram
+from .web import needs_search
 
 
 @dataclass
@@ -162,6 +163,8 @@ class Bot:
             if not question:
                 return
 
+        # Classify the caller's request before adding any quoted group content.
+        search = not items and needs_search(question)
         has_document = items and any(source_type(item) != "image" for item in items)
         formats = requested_formats(question, bool(items))
         if quoted_text and not formats:
@@ -189,7 +192,9 @@ class Bot:
                     self.sessions.pop(key, None)
             return
 
-        if items and not self.config.enabled:
+        if search and not self.config.web:
+            answer = "جست‌وجوی وب غیرفعاله."
+        elif items and not self.config.enabled:
             answer = "Vision is disabled."
         elif not items and self.provider is None:
             answer = "Text chat is unavailable."
@@ -202,14 +207,24 @@ class Bot:
         else:
             try:
                 images = [self.telegram.image(item, self.config.max_bytes) for item in items]
-                answer = self.provider.analyze(question, images, history)
+                if search:
+                    query = question
+                    if history and re.search(r"منبعش|منابعش|همین موضوع|همون موضوع|چطور|what about|sources?\?", question, re.I):
+                        query = f"Previous question: {history[-1][0]}\nCurrent request: {question}"
+                    answer = self.provider.search(query)
+                else:
+                    answer = self.provider.analyze(question, images, history)
                 turns = (history + [(question, answer)])[-4:]
             except InvalidImage as error:
                 answer = str(error)
             except Exception:
                 # HTTP exceptions may expose bot tokens or provider payloads.
-                answer = ("Image processing failed. Please try again later." if items
-                          else "پاسخ نگرفتم. کمی بعد دوباره امتحان کن.")
+                if search:
+                    answer = "نتونستم از وب جواب مستند بگیرم. کمی بعد دوباره امتحان کن."
+                elif items:
+                    answer = "Image processing failed. Please try again later."
+                else:
+                    answer = "پاسخ نگرفتم. کمی بعد دوباره امتحان کن."
             else:
                 ids = self.telegram.reply(message, answer)
                 self.sessions[key] = Session(time.monotonic() + 600, items, turns, ids)
