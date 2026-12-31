@@ -243,3 +243,20 @@ class Mentions(unittest.TestCase):
         self.assertEqual(sent["entities"][0], {"type": "mention", "offset": 0, "length": 7})
         self.assertEqual(sent["entities"][1]["offset"], 10)
         self.assertEqual(sent["entities"][1]["url"], "tg://user?id=32")
+
+    def test_reply_to_author_or_own_addresses(self):
+        sender = dict(message("سلام"), **{"from": person(24, "رضا")})
+        self.bot.handle([dict(message("ایکیو اینو تگ کن"), reply_to_message=sender)])
+        self.api.mention.assert_called_once()
+        self.assertEqual(self.api.mention.call_args.args[1:], ("رضا", 24))
+        self.bot.handle([dict(message("AIQ همرو تگ کن"), reply_to_message=message("@Alice\n۲۴"))])
+        self.assertEqual(self.api.mention_many.call_args.args[1], [("@Alice", None), ("۲۴", 24)])
+        self.bot.provider.analyze.assert_not_called()
+
+    def test_tag_links_and_ordinary_questions(self):
+        self.bot.handle([message("ایکیو https://t.me/MyFriend رو تگ کن")])
+        self.assertEqual(self.api.mention.call_args.args[1:], ("@MyFriend", None))
+        self.bot.provider.analyze.return_value = "جواب"
+        self.bot.handle([message("آیکیو تگ HTML در نسخه ۵ چیه")])
+        self.bot.provider.analyze.assert_called_once()
+        self.api.mention.assert_called_once()

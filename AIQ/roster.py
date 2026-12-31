@@ -45,13 +45,21 @@ def rows_and_command(raw, reply, owner):
 
 
 # An explicit address in a tag command is distinct from a name to look up.
-TAG_ACTION = re.compile(r"(?<![a-zA-Z0-9_@])(?:تگ|منشن|صدا|tag|mention)(?![a-zA-Z0-9_])", re.I)
+TAG_ACTION = re.compile(
+    r"(?<![a-zA-Z0-9_@])(?:(?:تگ|منشن|صدا)\s*(?:کن|بزن|میکنی|می‌کنی|میشه)|(?:tag|mention)\b)", re.I)
 ADDRESS = re.compile(r"(?<![\w@+.-])(?:@[A-Za-z0-9_]{1,32}|[0-9۰-۹٠-٩]{1,16})(?=رو\b|و\b|[^\w]|$)")
 
 
-def explicit_mentions(raw):
+def explicit_mentions(raw, reply, owner):
     if not TAG_ACTION.search(raw) or re.search(r"ثبت کن|ذخیره کن|تعریف کن|فراموش کن", raw):
         return []
+    if (reply.get("from", {}).get("id") == owner and not reply.get("sender_chat")
+            and not ADDRESS.search(raw)):
+        # Only use a quoted list of literal addresses, never numbers from random prose.
+        source = reply.get("text", "").strip()
+        if re.fullmatch(rf"{TARGET}(?:[\s,،;؛]+{TARGET})*", source):
+            raw = source
+    raw = re.sub(r"(?<!\S)(?:https?://)?t\.me/([A-Za-z0-9_]{1,32})(?=[\s،,]|$)", r"@\1", raw)
     people = {}
     for match in ADDRESS.finditer(raw):
         address = match[0]

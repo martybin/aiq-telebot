@@ -3,7 +3,7 @@ import sqlite3
 import unicodedata
 from contextlib import suppress
 
-from .roster import ALL, PAIR, explicit_mentions, rows_and_command
+from .roster import ALL, PAIR, TAG_ACTION, explicit_mentions, rows_and_command
 
 
 def normalize(value):
@@ -193,7 +193,13 @@ class Members:
             telegram.reply(message, report)
             if not raw or failed:
                 return True
-        explicit = explicit_mentions(raw)
+        reply = message.get("reply_to_message", {})
+        explicit = explicit_mentions(raw, reply, owner)
+        if not explicit and re.fullmatch(r"(?:(?:این|اینو|این شخص|ایشون|خودشو)(?: رو)? )?(?:تگ|منشن|صدا) کن", raw):
+            person = reply.get("from", {})
+            if (person.get("id") and not person.get("is_bot") and not reply.get("sender_chat")
+                    and reply.get("chat", {}).get("id", chat) == chat and person.get("first_name")):
+                explicit = [(person["first_name"], person["id"])]
         if explicit:
             if len(explicit) > 20:
                 telegram.reply(message, "هر بار حداکثر ۲۰ نفر رو تگ می‌کنم.")
@@ -253,6 +259,9 @@ class Members:
                     if len(current) == 1 and current[0]["uid"] == uid:
                         telegram.mention(message, current[0]["name"], uid)
                         return True
+            telegram.reply(message, "نمی‌دونم")
+            return True
+        if TAG_ACTION.search(raw):
             telegram.reply(message, "نمی‌دونم")
             return True
         return bool(pairs)
