@@ -39,6 +39,12 @@ class Sources(unittest.TestCase):
         self.assertIn("تاریخ انتشار: 2026-05-19", answer)
         self.assertIn("2026-05-20", answer)
 
+    def test_grok_citation_in_date_row(self):
+        for prefix in ("DATE ", ""):
+            answer = format_result(response(f"خبر [[1]]({URL})\n{prefix}2026-04-21 [[1]]({URL})"), TODAY)
+            self.assertIn("تاریخ انتشار: 2026-04-21", answer)
+            self.assertEqual(answer.count("2026-04-21"), 1)
+
     def test_missing_or_invalid_date(self):
         for stamp in ("2026-02-31", "2030-12-01", "unknown"):
             answer = format_result(response(f"متن [[1]]({URL})\nDATE {stamp} {URL}"), TODAY)

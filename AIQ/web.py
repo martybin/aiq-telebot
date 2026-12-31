@@ -81,15 +81,20 @@ def format_result(result, checked):
         return f"[{cited.index(url) + 1}]"
 
     for line in "\n".join(blocks).splitlines():
-        if line.strip().startswith("DATE "):
-            fields = line.split()
-            if len(fields) == 3 and fields[2] in urls:
+        # Grok sometimes turns the URL in a DATE row into another native citation.
+        stamp = re.fullmatch(
+            r"(?:DATE[: ]+)?(\d{4}-\d{2}-\d{2})\s+(?:\[\[?\d+\]\]?\()?(.+)", line.strip().strip("`"))
+        if stamp:
+            link = stamp[2] if stamp[2] in urls else stamp[2].removesuffix(")")
+            if link in urls:
                 try:
-                    published = date.fromisoformat(fields[1])
+                    published = date.fromisoformat(stamp[1])
                     if published <= checked:
-                        dates[fields[2]] = published.isoformat()
+                        dates[link] = published.isoformat()
                 except ValueError:
                     pass
+                continue
+        if line.strip().startswith("DATE "):
             continue
         line = re.sub(r"\[\[?[^\]\n]*\]\]?\((https?://[^\s)]+)\)", lambda m: reference(m[1]), line)
         line = re.sub(r"https?://\S+", lambda m: reference(m[0]), line)
