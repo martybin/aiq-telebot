@@ -55,10 +55,9 @@ class Mentions(unittest.TestCase):
             self.bot.handle([message("ایکیو صادق یعنی @MyFriend")])
             self.bot.members.db.close()
             self.bot.members = Members(path)
-            for changes in ({"chat": -2}, {"user": 5}):
-                self.bot.handle([message("ایکیو صادق رو تگ کن", **changes)])
+            self.bot.handle([message("ایکیو صادق رو تگ کن", chat=-2)])
             self.api.mention.assert_not_called()
-            self.bot.handle([message("ایکیو صادق رو تگ کن")])
+            self.bot.handle([message("ایکیو صادق رو تگ کن", user=5, topic=7)])
             self.assertEqual(self.api.mention.call_args.args[2], 7)
             self.bot.members.db.close()
 
@@ -133,13 +132,12 @@ class Mentions(unittest.TestCase):
             self.assertEqual(self.api.mention_many.call_args.args[1], [("😀Sam", 2), ("Other", 3)])
         self.bot.provider.analyze.assert_not_called()
 
-    def test_owner_group_and_failure(self):
+    def test_shared_group_and_failure(self):
         self.bot.handle([message("AIQ\nرضا: ۷\nصادق: @unseen\nهمه رو تگ کن")])
         self.assertIn("تأیید نشد", self.api.reply.call_args.args[1])
-        for changes in ({"user": 5}, {"chat": -7}):
-            self.bot.handle([message("AIQ همرو تگ کن", **changes)])
+        self.bot.handle([message("AIQ همرو تگ کن", chat=-7)])
         self.api.mention_many.assert_not_called()
-        self.bot.handle([message("AIQ همرو تگ کن")])
+        self.bot.handle([message("AIQ همرو تگ کن", user=5)])
         self.assertEqual(self.api.mention_many.call_args.args[1], [("صادق", 7)])
 
     def test_reply_to_list(self):
