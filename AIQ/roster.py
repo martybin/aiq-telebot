@@ -42,3 +42,21 @@ def rows_and_command(raw, reply, owner):
     if len(pairs) > 20:
         raise ValueError("هر بار حداکثر ۲۰ اسم بفرست.")
     return pairs, command
+
+
+# An explicit address in a tag command is distinct from a name to look up.
+TAG_ACTION = re.compile(r"(?<![a-zA-Z0-9_@])(?:تگ|منشن|صدا|tag|mention)(?![a-zA-Z0-9_])", re.I)
+ADDRESS = re.compile(r"(?<![\w@+.-])(?:@[A-Za-z0-9_]{1,32}|[0-9۰-۹٠-٩]{1,16})(?=رو\b|و\b|[^\w]|$)")
+
+
+def explicit_mentions(raw):
+    if not TAG_ACTION.search(raw) or re.search(r"ثبت کن|ذخیره کن|تعریف کن|فراموش کن", raw):
+        return []
+    people = {}
+    for match in ADDRESS.finditer(raw):
+        address = match[0]
+        if address.startswith("@"):
+            people.setdefault(address.lower(), (address, None))
+        elif 0 < int(address) < 2**52:
+            people.setdefault(int(address), (address, int(address)))
+    return list(people.values())

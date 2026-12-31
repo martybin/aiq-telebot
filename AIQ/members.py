@@ -3,7 +3,7 @@ import sqlite3
 import unicodedata
 from contextlib import suppress
 
-from .roster import ALL, PAIR, rows_and_command
+from .roster import ALL, PAIR, explicit_mentions, rows_and_command
 
 
 def normalize(value):
@@ -193,15 +193,26 @@ class Members:
             telegram.reply(message, report)
             if not raw or failed:
                 return True
+        explicit = explicit_mentions(raw)
+        if explicit:
+            if len(explicit) > 20:
+                telegram.reply(message, "هر بار حداکثر ۲۰ نفر رو تگ می‌کنم.")
+            elif not pairs and allow and not allow():
+                telegram.reply(message, "کمی بعد دوباره امتحان کن.")
+            elif len(explicit) == 1:
+                telegram.mention(message, *explicit[0])
+            else:
+                telegram.mention_many(message, explicit)
+            return True
         raw = re.sub(r"\s+با ?هم(?= (?:تگ|منشن|صدا))", "", raw)
-        raw_tag = re.sub(r"^(?:لطفاً? |به |بگو |می‌شه |میشه )+", "", raw)
+        raw_tag = re.sub(r"^(?:لطفاً? |به |بگو |می‌شه |میشه |میتونی |می‌تونی |برام |یه بار )+", "", raw)
         tag = re.fullmatch(
-            r"(.+?)(?:\s*(?:رو|را|و)?\s+(?:تگ\s*(?:کن|بزن)|منشن کن|صدا کن)(?:\s+.*)?"
+            r"(.+?)(?:\s*(?:رو|را|و)?\s+(?:تگ\s*(?:کنی|کن|بزن)|منشن کنی?|صدا کنی?)(?:\s+.*)?"
             r"|\s+(?:بیاد|بیاید|بیا)(?:\s+.*)?)", raw_tag)
         if not tag:
             tag = re.fullmatch(r"(?:تگ کن|صدا کن|منشن کن)\s+(.+)", raw_tag)
         define = re.fullmatch(r"(.+?)(?:\s+(?:رو|را|و))?\s+(?:ثبت کن|ذخیره کن|تعریف کن|یعنی|=)\s*(.*)", raw)
-        if not define:
+        if not define and not tag:
             define = PAIR.fullmatch(raw) if ":" in raw or "@" in raw else None
         remove = re.fullmatch(r"(.+?)\s+(?:رو |را )?فراموش کن", raw)
         if remove:

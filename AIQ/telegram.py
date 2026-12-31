@@ -68,11 +68,15 @@ class Telegram:
         entities = []
         offset = 0
         for name, target in people:
-            if type(target) is not int or target <= 0:
-                raise ValueError("A numeric Telegram user ID is required")
             length = len(name.encode("utf-16-le")) // 2
-            entities.append({"type": "text_link", "offset": offset, "length": length,
-                             "url": f"tg://user?id={target}"})
+            entity = {"offset": offset, "length": length}
+            if target is None and re.fullmatch(r"@[A-Za-z0-9_]{1,32}", name):
+                entity["type"] = "mention"
+            elif type(target) is int and target > 0:
+                entity.update(type="text_link", url=f"tg://user?id={target}")
+            else:
+                raise ValueError("Invalid Telegram mention")
+            entities.append(entity)
             names.append(name)
             offset += length + 3  # space, Persian comma and space
         text = " ، ".join(names) + (" بیا 👋" if len(names) == 1 else " بیاید 👋")
