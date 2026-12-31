@@ -20,11 +20,24 @@ class Members:
             CREATE TABLE IF NOT EXISTS members(
                 chat INTEGER, uid INTEGER, username TEXT, name TEXT,
                 PRIMARY KEY(chat, uid));
-            CREATE TABLE IF NOT EXISTS aliases(
-                chat INTEGER, owner INTEGER, alias TEXT, target TEXT,
-                PRIMARY KEY(chat, owner, alias));
+            CREATE TABLE IF NOT EXISTS group_aliases(
+                chat INTEGER NOT NULL, alias TEXT NOT NULL, uid INTEGER NOT NULL,
+                PRIMARY KEY(chat, alias, uid));
         """)
+        self.migrate_aliases()
 
+    def migrate_aliases(self):
+        # Preserve conflicting bindings as ambiguous until the group redefines them.
+        with self.db:
+            self.db.execute("BEGIN IMMEDIATE")
+            if self.db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='aliases'").fetchone():
+                self.db.execute("""
+                    INSERT OR IGNORE INTO group_aliases(chat, alias, uid)
+                    SELECT a.chat, a.alias, m.uid FROM aliases a JOIN members m
+                    ON a.chat=m.chat AND a.target=CAST(m.uid AS TEXT)
+                    WHERE a.chat<0 AND a.alias<>'' AND m.uid>0
+                """)
+                self.db.execute("DROP TABLE aliases")
 
     def __del__(self):
         if hasattr(self, "db"):
@@ -60,22 +73,20 @@ class Members:
 
     def remove(self, chat, uid):
         self.db.execute("DELETE FROM members WHERE chat=? AND uid=?", (chat, uid))
-        self.db.execute("DELETE FROM aliases WHERE chat=? AND (target=? OR owner=?)",
-                        (chat, str(uid), uid))
+        self.db.execute("DELETE FROM group_aliases WHERE chat=? AND uid=?", (chat, uid))
 
-    def lookup(self, chat, owner, name):
+    def lookup(self, chat, name):
         key = normalize(name)
         if not key:
             return []
         if not name.startswith("@"):
-            # Older versions allowed arbitrary @handles. Only use numeric bindings.
             saved = self.db.execute("""
-                SELECT m.* FROM aliases a JOIN members m
-                ON a.chat=m.chat AND a.target=CAST(m.uid AS TEXT)
-                WHERE a.chat=? AND a.owner=? AND a.alias=?
-            """, (chat, owner, key)).fetchone()
+                SELECT m.* FROM group_aliases a JOIN members m
+                ON a.chat=m.chat AND a.uid=m.uid
+                WHERE a.chat=? AND a.alias=?
+            """, (chat, key)).fetchall()
             if saved:
-                return [saved]
+                return saved
         handle = name.removeprefix("@").casefold()
         exact = self.db.execute("SELECT * FROM members WHERE chat=? AND username=? AND username<>''",
                                 (chat, handle)).fetchall()
@@ -105,7 +116,7 @@ class Members:
             self.remember(chat, user)
             return uid
 
-    def register(self, telegram, chat, owner, pairs):
+    def register(self, telegram, chat, pairs):
         saved = {}
         failed = []
         checked = {}
@@ -115,7 +126,7 @@ class Members:
                 failed.append(name[:64])
                 continue
             if value.startswith("@"):
-                hits = self.lookup(chat, owner, value)
+                hits = self.lookup(chat, value)
                 if len(hits) != 1:
                     failed.append(name)
                     continue
@@ -124,23 +135,25 @@ class Members:
                 uid = int(value)
             if uid not in checked:
                 checked[uid] = uid > 0 and self.verify(telegram, chat, uid)
-            if not checked[uid] or (value.startswith("@") and not self.lookup(chat, owner, value)):
+            if not checked[uid] or (value.startswith("@") and not self.lookup(chat, value)):
                 failed.append(name)
                 continue
-            saved[alias] = str(uid)
+            saved[alias] = uid
         with self.db:
-            self.db.executemany("INSERT OR REPLACE INTO aliases VALUES(?,?,?,?)",
-                                [(chat, owner, alias, uid) for alias, uid in saved.items()])
+            self.db.executemany("DELETE FROM group_aliases WHERE chat=? AND alias=?",
+                                [(chat, alias) for alias in saved])
+            self.db.executemany("INSERT INTO group_aliases(chat, alias, uid) VALUES(?,?,?)",
+                                [(chat, alias, uid) for alias, uid in saved.items()])
         return len(saved), failed
 
-    def mention_list(self, telegram, message, chat, owner):
+    def mention_list(self, telegram, message, chat):
         rows = self.db.execute("""
-            SELECT DISTINCT m.uid FROM aliases a JOIN members m
-            ON a.chat=m.chat AND a.target=CAST(m.uid AS TEXT)
-            WHERE a.chat=? AND a.owner=? ORDER BY m.uid LIMIT 21
-        """, (chat, owner)).fetchall()
+            SELECT DISTINCT m.uid FROM group_aliases a JOIN members m
+            ON a.chat=m.chat AND a.uid=m.uid
+            WHERE a.chat=? ORDER BY m.uid LIMIT 21
+        """, (chat,)).fetchall()
         if not rows:
-            telegram.reply(message, "هنوز لیستی نداری. بنویس «ایکیو لیست» و زیرش هر خط اسم و آیدی یک نفر رو بده.")
+            telegram.reply(message, "هنوز کسی توی فهرست گروه ثبت نشده. بنویس «ایکیو لیست» و زیرش هر خط اسم و آیدی یک نفر رو بده.")
             return
         if len(rows) > 20:
             telegram.reply(message, "لیست بیش از ۲۰ نفره. برای تگ گروهی حداکثر ۲۰ نفر ثبت کن.")
@@ -171,8 +184,8 @@ class Members:
             telegram.reply(message, "کمی بعد دوباره امتحان کن.")
             return True
         if pairs:
-            count, failed = self.register(telegram, chat, owner, pairs)
-            report = f"{count} اسم برای تو در همین گروه ثبت شد."
+            count, failed = self.register(telegram, chat, pairs)
+            report = f"{count} اسم برای کل گروه ثبت شد."
             if failed:
                 report += (" تأیید نشد: " + "، ".join(failed)
                            + ". روی پیام هر نفر ریپلای کن و بنویس «آیکیو صادق رو ثبت کن»."
@@ -193,9 +206,9 @@ class Members:
         remove = re.fullmatch(r"(.+?)\s+(?:رو |را )?فراموش کن", raw)
         if remove:
             with self.db:
-                self.db.execute("DELETE FROM aliases WHERE chat=? AND owner=? AND alias=?",
-                                (chat, owner, normalize(remove[1])))
-            telegram.reply(message, "اسم دستی حذف شد.")
+                self.db.execute("DELETE FROM group_aliases WHERE chat=? AND alias=?",
+                                (chat, normalize(remove[1])))
+            telegram.reply(message, "اسم دستی از فهرست گروه حذف شد.")
             return True
         if define:
             name, value = define.groups()
@@ -207,8 +220,8 @@ class Members:
             if not re.fullmatch(r"@[a-zA-Z0-9_]{1,32}|[0-9۰-۹٠-٩]{1,16}", value):
                 telegram.reply(message, "نمی‌دونم")
                 return True
-            count, _ = self.register(telegram, chat, owner, [(name, value)])
-            telegram.reply(message, "اسم رو برای تو در همین گروه ذخیره کردم." if count else "نمی‌دونم")
+            count, _ = self.register(telegram, chat, [(name, value)])
+            telegram.reply(message, "اسم رو برای کل گروه ذخیره کردم." if count else "نمی‌دونم")
             return True
         if tag:
             name = tag[1].strip()
@@ -218,14 +231,14 @@ class Members:
                 if not pairs and allow and not allow():
                     telegram.reply(message, "کمی بعد دوباره امتحان کن.")
                     return True
-                self.mention_list(telegram, message, chat, owner)
+                self.mention_list(telegram, message, chat)
                 return True
-            hits = self.lookup(chat, owner, name) if len(name) <= 64 else []
+            hits = self.lookup(chat, name) if len(name) <= 64 else []
             if len(hits) == 1:
                 uid = hits[0]["uid"]
                 if self.verify(telegram, chat, uid):
                     # Recheck after refreshing a possibly stale name or handle.
-                    current = self.lookup(chat, owner, name)
+                    current = self.lookup(chat, name)
                     if len(current) == 1 and current[0]["uid"] == uid:
                         telegram.mention(message, current[0]["name"], uid)
                         return True

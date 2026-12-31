@@ -70,7 +70,7 @@ class Mentions(unittest.TestCase):
         self.api.call.return_value = {"status": "left"}
         self.bot.handle([message("آیکیو صادق رو تگ کن")])
         self.api.mention.assert_called_once()
-        self.assertEqual(self.bot.members.lookup(-1, 1, "صادق"), [])
+        self.assertEqual(self.bot.members.lookup(-1, "صادق"), [])
 
     @patch("AIQ.telegram.requests.post")
     def test_utf16(self, post):
@@ -89,7 +89,7 @@ class Mentions(unittest.TestCase):
 
     def test_no_guesses(self):
         self.see(person(2, "Alireza", "alireza"))
-        self.bot.members.db.execute("INSERT INTO aliases VALUES(-1,1,'صادق','@fake')")
+
         for text in ("آیکیو صادق بیاد", "آیکیو ali رو تگ کن", "ایکیو صادق یعنی @fake",
                      "ایکیو @fake رو تگ کن", "ایکیو رضا رو صدا کن"):
             self.bot.handle([message(text)])
