@@ -89,7 +89,6 @@ class Mentions(unittest.TestCase):
 
     def test_no_guesses(self):
         self.see(person(2, "Alireza", "alireza"))
-
         for text in ("آیکیو صادق بیاد", "آیکیو ali رو تگ کن", "ایکیو صادق یعنی @fake",
                      "ایکیو @fake رو تگ کن", "ایکیو رضا رو صدا کن"):
             self.bot.handle([message(text)])
@@ -170,3 +169,49 @@ class Mentions(unittest.TestCase):
         self.api.call.return_value = {"status": "left"}
         self.bot.handle([message("ایکیو همرو تگ کن")])
         self.api.mention_many.assert_not_called()
+
+    def test_legacy_rosters_merge_on_first_open(self):
+        with TemporaryDirectory() as folder:
+            path = folder + "/legacy.db"
+            old = Members(path)
+            with old.db:
+                old.db.execute("DROP TABLE group_aliases")
+                old.db.execute("CREATE TABLE aliases(chat INTEGER, owner INTEGER, alias TEXT, target TEXT)")
+                old.db.executemany("INSERT INTO members VALUES(?,?,?,?)",
+                                   [(-1, 7, "", "John"), (-1, 8, "", "James"), (-2, 9, "", "Jack")])
+                old.db.executemany("INSERT INTO aliases VALUES(?,?,?,?)", [
+                    (-1, 1, "صادق", "7"), (-1, 2, "صادق", "7"), (-1, 2, "سارا", "8"),
+                    (-1, 1, "دوست", "7"), (-1, 2, "دوست", "8"), (-2, 2, "دوست", "9"),
+                    (-1, 1, "جعلی", "@fake"), (-1, 2, "غایب", "9")])
+            old.db.close()
+            for _ in range(2):
+                self.bot.members = Members(path)
+                lookup = self.bot.members.lookup
+                self.assertEqual([row["uid"] for row in lookup(-1, "صادق")], [7])
+                self.assertEqual([row["uid"] for row in lookup(-2, "دوست")], [9])
+                self.assertEqual(lookup(-1, "جعلی"), [])
+                self.assertEqual(lookup(-1, "غایب"), [])
+                self.bot.handle([message("ایکیو دوست رو تگ کن", user=5)])
+                self.api.mention.assert_not_called()
+                self.assertEqual(self.api.reply.call_args.args[1], "نمی‌دونم")
+                self.bot.handle([message("ایکیو همرو تگ کن", user=5)])
+                self.assertEqual([uid for _, uid in self.api.mention_many.call_args.args[1]], [7, 8])
+                self.bot.members.db.close()
+            self.bot.members = Members(path)
+            self.bot.handle([message("ایکیو دوست یعنی ۸", user=5)])
+            self.bot.handle([message("ایکیو دوست رو تگ کن", user=2)])
+            self.assertEqual(self.api.mention.call_args.args[2], 8)
+            self.bot.members.db.close()
+
+    def test_shared_edit_forget_and_departure(self):
+        self.bot.handle([message("ایکیو لیست\nصادق: ۷\nسارا: ۸")])
+        self.bot.handle([message("ایکیو صادق یعنی ۹", user=5)])
+        self.bot.handle([message("ایکیو صادق رو تگ کن", user=6)])
+        self.assertEqual(self.api.mention.call_args.args[2], 9)
+        self.bot.handle([message("ایکیو سارا رو فراموش کن", user=4)])
+        self.bot.handle([dict(message(), left_chat_member=person(5, "Author"))])
+        self.bot.handle([message("ایکیو همرو تگ کن", user=2)])
+        self.assertEqual([uid for _, uid in self.api.mention_many.call_args.args[1]], [9])
+        self.bot.handle([dict(message(), left_chat_member=person(9, "Target"))])
+        self.bot.handle([message("ایکیو همرو تگ کن", user=2)])
+        self.api.mention_many.assert_called_once()
