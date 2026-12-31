@@ -90,7 +90,7 @@ class Mentions(unittest.TestCase):
     def test_no_guesses(self):
         self.see(person(2, "Alireza", "alireza"))
         for text in ("آیکیو صادق بیاد", "آیکیو ali رو تگ کن", "ایکیو صادق یعنی @fake",
-                     "ایکیو @fake رو تگ کن", "ایکیو رضا رو صدا کن"):
+                     "ایکیو رضا رو صدا کن"):
             self.bot.handle([message(text)])
             self.assertEqual(self.api.reply.call_args.args[1], "نمی‌دونم")
         self.api.call.assert_not_called()
@@ -215,3 +215,31 @@ class Mentions(unittest.TestCase):
         self.bot.handle([dict(message(), left_chat_member=person(9, "Target"))])
         self.bot.handle([message("ایکیو همرو تگ کن", user=2)])
         self.api.mention_many.assert_called_once()
+
+    def test_direct_handles_not_in_directory(self):
+        for command in ("AIQ تگ کن @SomeFriend", "ایکیو میتونی @SomeFriend رو تگ کنی؟",
+                        "آیکیو این آیدی رو منشن کن @SomeFriend"):
+            self.bot.handle([message(command)])
+            self.assertEqual(self.api.mention.call_args.args[1:], ("@SomeFriend", None))
+        self.assertEqual(self.api.mention.call_count, 3)
+        self.api.call.assert_not_called()
+        self.bot.provider.analyze.assert_not_called()
+
+    def test_direct_numeric(self):
+        self.bot.handle([message("ایکیو آیدی ۱۲۳۴۵۶ رو تگ کن")])
+        self.assertEqual(self.api.mention.call_args.args[1:], ("۱۲۳۴۵۶", 123456))
+        self.bot.provider.analyze.assert_not_called()
+
+    def test_direct_multiple(self):
+        self.bot.handle([message("ایکیو @Alice و @ALICE و ۴۲ رو باهم تگ کن")])
+        self.assertEqual(self.api.mention_many.call_args.args[1], [("@Alice", None), ("۴۲", 42)])
+        self.bot.provider.analyze.assert_not_called()
+
+    def test_handle_entity(self):
+        api = Telegram("mock")
+        api.call = Mock()
+        api.mention_many(message(), [("@Ali_13", None), ("رضا", 32)])
+        sent = api.call.call_args.kwargs
+        self.assertEqual(sent["entities"][0], {"type": "mention", "offset": 0, "length": 7})
+        self.assertEqual(sent["entities"][1]["offset"], 10)
+        self.assertEqual(sent["entities"][1]["url"], "tg://user?id=32")
