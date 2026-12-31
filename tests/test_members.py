@@ -119,3 +119,56 @@ class Mentions(unittest.TestCase):
         api.call = Mock(return_value={"message_id": 42})
         api.reply(message(), "@guessed")
         self.assertNotIn("@", api.call.call_args.kwargs["text"])
+
+    def test_roster_and_tag_all(self):
+        self.see(person(2, "😀Sam", "sam_example"))
+        self.see(person(3, "Other", "john"))
+        self.see(person(4, "Not on list"))
+        self.bot.handle([message("ایکیو لیست بچه‌ها:\nصادق: @sam_example\nامین - ۳\nصدرا = ۲")])
+        self.assertIn("3 اسم", self.api.reply.call_args.args[1])
+        self.bot.handle([message("ایکیو صادق رو تگ کن")])
+        self.assertEqual(self.api.mention.call_args.args[2], 2)
+        for request in ("همرو تگ کن", "همه رو باهم تگ کن", "بچه‌ها رو منشن کن"):
+            self.bot.handle([message("آیکیو " + request)])
+            self.assertEqual(self.api.mention_many.call_args.args[1], [("😀Sam", 2), ("Other", 3)])
+        self.bot.provider.analyze.assert_not_called()
+
+    def test_owner_group_and_failure(self):
+        self.bot.handle([message("AIQ\nرضا: ۷\nصادق: @unseen\nهمه رو تگ کن")])
+        self.assertIn("تأیید نشد", self.api.reply.call_args.args[1])
+        for changes in ({"user": 5}, {"chat": -7}):
+            self.bot.handle([message("AIQ همرو تگ کن", **changes)])
+        self.api.mention_many.assert_not_called()
+        self.bot.handle([message("AIQ همرو تگ کن")])
+        self.assertEqual(self.api.mention_many.call_args.args[1], [("صادق", 7)])
+
+    def test_reply_to_list(self):
+        source = message("سارا: ۲\nعلی: ۳")
+        self.bot.handle([source])
+        self.api.call.assert_not_called()
+        self.bot.handle([dict(message("آیکیو همرو تگ کن"), reply_to_message=source)])
+        self.assertEqual(len(self.api.mention_many.call_args.args[1]), 2)
+        self.bot.provider.analyze.assert_not_called()
+
+    def test_combined_one(self):
+        self.bot.handle([message("ایکیو این لیست رو ثبت کن\nرضا ۷\nعلی ۸\nرضا رو تگ کن")])
+        self.assertEqual(self.api.mention.call_args.args[2], 7)
+        self.api.mention_many.assert_not_called()
+
+    def test_group_offsets(self):
+        api = Telegram("mock")
+        api.call = Mock()
+        api.mention_many(message(), [("😀Ali", 2), ("علی", 3)])
+        api.call.assert_called_once()
+        params = api.call.call_args.kwargs
+        self.assertEqual([e["offset"] for e in params["entities"]], [0, 8])
+        self.assertEqual(params["entities"][1]["url"], "tg://user?id=3")
+
+    def test_list_limit_and_departure(self):
+        self.bot.handle([message("ایکیو لیست\n" + "\n".join(f"عضو{i}: {i}" for i in range(1, 22)))])
+        self.api.call.assert_not_called()
+        self.bot.handle([message("ایکیو لیست\nرضا ۲\nعلی ۳")])
+        self.api.call.side_effect = None
+        self.api.call.return_value = {"status": "left"}
+        self.bot.handle([message("ایکیو همرو تگ کن")])
+        self.api.mention_many.assert_not_called()
