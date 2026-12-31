@@ -1,7 +1,9 @@
 import re
 import sqlite3
-from contextlib import suppress
 import unicodedata
+from contextlib import suppress
+
+from .roster import ALL, PAIR, rows_and_command
 
 
 def normalize(value):
@@ -103,11 +105,82 @@ class Members:
             self.remember(chat, user)
             return uid
 
-    def handle(self, telegram, message, question, directed, key):
+    def register(self, telegram, chat, owner, pairs):
+        saved = {}
+        failed = []
+        checked = {}
+        for name, value in pairs:
+            alias = normalize(name)
+            if not alias or len(name) > 64 or alias in saved:
+                failed.append(name[:64])
+                continue
+            if value.startswith("@"):
+                hits = self.lookup(chat, owner, value)
+                if len(hits) != 1:
+                    failed.append(name)
+                    continue
+                uid = hits[0]["uid"]
+            else:
+                uid = int(value)
+            if uid not in checked:
+                checked[uid] = uid > 0 and self.verify(telegram, chat, uid)
+            if not checked[uid] or (value.startswith("@") and not self.lookup(chat, owner, value)):
+                failed.append(name)
+                continue
+            saved[alias] = str(uid)
+        with self.db:
+            self.db.executemany("INSERT OR REPLACE INTO aliases VALUES(?,?,?,?)",
+                                [(chat, owner, alias, uid) for alias, uid in saved.items()])
+        return len(saved), failed
+
+    def mention_list(self, telegram, message, chat, owner):
+        rows = self.db.execute("""
+            SELECT DISTINCT m.uid FROM aliases a JOIN members m
+            ON a.chat=m.chat AND a.target=CAST(m.uid AS TEXT)
+            WHERE a.chat=? AND a.owner=? ORDER BY m.uid LIMIT 21
+        """, (chat, owner)).fetchall()
+        if not rows:
+            telegram.reply(message, "هنوز لیستی نداری. بنویس «ایکیو لیست» و زیرش هر خط اسم و آیدی یک نفر رو بده.")
+            return
+        if len(rows) > 20:
+            telegram.reply(message, "لیست بیش از ۲۰ نفره. برای تگ گروهی حداکثر ۲۰ نفر ثبت کن.")
+            return
+        people = []
+        for row in rows:
+            uid = self.verify(telegram, chat, row["uid"])
+            if uid:
+                name = self.db.execute("SELECT name FROM members WHERE chat=? AND uid=?",
+                                       (chat, uid)).fetchone()["name"]
+                people.append((name, uid))
+        if people:
+            telegram.mention_many(message, people)
+        if len(people) < len(rows):
+            telegram.reply(message, f"عضویت {len(rows) - len(people)} نفر تأیید نشد.")
+
+    def handle(self, telegram, message, question, directed, key, allow=None):
         chat, _, owner = key
         if not directed or chat >= 0:
             return False
         raw = question.translate(str.maketrans("يك", "یک")).strip(" ،!؟.")
+        try:
+            pairs, raw = rows_and_command(raw, message.get("reply_to_message", {}), owner)
+        except ValueError as error:
+            telegram.reply(message, str(error))
+            return True
+        if pairs and allow and not allow():
+            telegram.reply(message, "کمی بعد دوباره امتحان کن.")
+            return True
+        if pairs:
+            count, failed = self.register(telegram, chat, owner, pairs)
+            report = f"{count} اسم برای تو در همین گروه ثبت شد."
+            if failed:
+                report += (" تأیید نشد: " + "، ".join(failed)
+                           + ". روی پیام هر نفر ریپلای کن و بنویس «آیکیو صادق رو ثبت کن»."
+                           + " برای جلوگیری از تگ اشتباه، این بار کسی رو تگ نکردم.")
+            telegram.reply(message, report)
+            if not raw or failed:
+                return True
+        raw = re.sub(r"\s+با ?هم(?= (?:تگ|منشن|صدا))", "", raw)
         raw_tag = re.sub(r"^(?:لطفاً? |به |بگو |می‌شه |میشه )+", "", raw)
         tag = re.fullmatch(
             r"(.+?)(?:\s*(?:رو|را|و)?\s+(?:تگ\s*(?:کن|بزن)|منشن کن|صدا کن)(?:\s+.*)?"
@@ -115,6 +188,8 @@ class Members:
         if not tag:
             tag = re.fullmatch(r"(?:تگ کن|صدا کن|منشن کن)\s+(.+)", raw_tag)
         define = re.fullmatch(r"(.+?)(?:\s+(?:رو|را|و))?\s+(?:ثبت کن|ذخیره کن|تعریف کن|یعنی|=)\s*(.*)", raw)
+        if not define:
+            define = PAIR.fullmatch(raw) if ":" in raw or "@" in raw else None
         remove = re.fullmatch(r"(.+?)\s+(?:رو |را )?فراموش کن", raw)
         if remove:
             with self.db:
@@ -129,26 +204,22 @@ class Members:
             if (not value and not person.get("is_bot") and not reply.get("sender_chat")
                     and reply.get("chat", {}).get("id", chat) == chat):
                 value = str(person.get("id", ""))
-            uid = None
-            if re.fullmatch(r"@[a-zA-Z0-9_]{1,32}", value):
-                found = self.lookup(chat, owner, value)
-                if len(found) == 1:
-                    uid = found[0]["uid"]
-            elif re.fullmatch(r"[0-9۰-۹]{1,16}", value):
-                uid = int(value)
-            if not uid or not normalize(name) or len(name) > 64 or not self.verify(telegram, chat, uid):
+            if not re.fullmatch(r"@[a-zA-Z0-9_]{1,32}|[0-9۰-۹٠-٩]{1,16}", value):
                 telegram.reply(message, "نمی‌دونم")
                 return True
-            if value.startswith("@") and not self.lookup(chat, owner, value):
-                telegram.reply(message, "نمی‌دونم")
-                return True
-            with self.db:
-                self.db.execute("INSERT OR REPLACE INTO aliases VALUES(?,?,?,?)",
-                                (chat, owner, normalize(name), str(uid)))
-            telegram.reply(message, "اسم رو برای تو در همین گروه ذخیره کردم.")
+            count, _ = self.register(telegram, chat, owner, [(name, value)])
+            telegram.reply(message, "اسم رو برای تو در همین گروه ذخیره کردم." if count else "نمی‌دونم")
             return True
         if tag:
             name = tag[1].strip()
+            if name == "هم" and raw_tag.startswith("همرو "):
+                name = "همرو"
+            if name in ALL:
+                if not pairs and allow and not allow():
+                    telegram.reply(message, "کمی بعد دوباره امتحان کن.")
+                    return True
+                self.mention_list(telegram, message, chat, owner)
+                return True
             hits = self.lookup(chat, owner, name) if len(name) <= 64 else []
             if len(hits) == 1:
                 uid = hits[0]["uid"]
@@ -160,4 +231,4 @@ class Members:
                         return True
             telegram.reply(message, "نمی‌دونم")
             return True
-        return False
+        return bool(pairs)

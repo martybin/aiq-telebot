@@ -61,11 +61,21 @@ class Telegram:
             return response.json()["result"]["message_id"]
 
     def mention(self, message, name, target):
-        if type(target) is not int or target <= 0:
-            raise ValueError("A numeric Telegram user ID is required")
+        self.mention_many(message, [(name, target)])
+
+    def mention_many(self, message, people):
+        names = []
+        entities = []
+        offset = 0
+        for name, target in people:
+            if type(target) is not int or target <= 0:
+                raise ValueError("A numeric Telegram user ID is required")
+            length = len(name.encode("utf-16-le")) // 2
+            entities.append({"type": "text_link", "offset": offset, "length": length,
+                             "url": f"tg://user?id={target}"})
+            names.append(name)
+            offset += length + 3  # space, Persian comma and space
+        text = " ، ".join(names) + (" بیا 👋" if len(names) == 1 else " بیاید 👋")
         self.call("sendMessage", chat_id=message["chat"]["id"],
                   reply_parameters={"message_id": message["message_id"]},
-                  text=f"{name} بیا 👋",
-                  entities=[{"type": "text_link", "offset": 0,
-                             "length": len(name.encode("utf-16-le")) // 2,
-                             "url": f"tg://user?id={target}"}])
+                  text=text, entities=entities)

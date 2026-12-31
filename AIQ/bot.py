@@ -114,7 +114,9 @@ class Bot:
         reply = message.get("reply_to_message", {})
         previous = attachment(reply)
         follow_up = session and reply.get("message_id") in session.replies
-        if first.get("text") and self.members.handle(self.telegram, message, question, directed or follow_up, key):
+        if first.get("text") and self.members.handle(
+                self.telegram, message, question, directed or follow_up, key,
+                allow=lambda: self.allow_text(user, now)):
             return
         history = []
         voice = first.get("voice")
