@@ -20,6 +20,10 @@ def parse_voice_request(question):
         r"(?:(?:به|برای|واسه) ([^\n:،]{1,64}?) )?(?:یه |یک )?(?:وو?یس|پیام صوتی)"
         r" (?:بده|بفرست|بساز)(?: و)?(?: بگو| که)?[ ،:]+(.+)", raw, re.S)
     if match:
+        if not match[1]:
+            after = re.fullmatch(r"(?:به|برای|واسه) ([^\n:،]{1,64}?) (?:و )?بگو[ ،:]+(.+)", match[2], re.S)
+            if after:
+                return VoiceRequest(after[1], after[2].strip(" «»"))
         return VoiceRequest(match[1] or "", match[2].strip(" «»"))
     return None
 

@@ -170,6 +170,17 @@ class Members:
         if len(people) < len(rows):
             telegram.reply(message, f"عضویت {len(rows) - len(people)} نفر تأیید نشد.")
 
+    def recipient(self, telegram, chat, name):
+        hits = self.lookup(chat, name) if len(name) <= 64 else []
+        if len(hits) == 1:
+            uid = hits[0]["uid"]
+            if self.verify(telegram, chat, uid):
+                # Refreshing Telegram membership may change an old username.
+                current = self.lookup(chat, name)
+                if len(current) == 1 and current[0]["uid"] == uid:
+                    return current[0]["name"], uid
+        return None
+
     def handle(self, telegram, message, question, directed, key, allow=None):
         chat, _, owner = key
         if not directed or chat >= 0:
@@ -250,15 +261,10 @@ class Members:
                     return True
                 self.mention_list(telegram, message, chat)
                 return True
-            hits = self.lookup(chat, name) if len(name) <= 64 else []
-            if len(hits) == 1:
-                uid = hits[0]["uid"]
-                if self.verify(telegram, chat, uid):
-                    # Recheck after refreshing a possibly stale name or handle.
-                    current = self.lookup(chat, name)
-                    if len(current) == 1 and current[0]["uid"] == uid:
-                        telegram.mention(message, current[0]["name"], uid)
-                        return True
+            recipient = self.recipient(telegram, chat, name)
+            if recipient:
+                telegram.mention(message, *recipient)
+                return True
             telegram.reply(message, "نمی‌دونم")
             return True
         if TAG_ACTION.search(raw):

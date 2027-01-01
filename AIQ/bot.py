@@ -7,6 +7,7 @@ from .files import document_answer, requested_formats, source_type
 from .documents import DocumentError
 from .images import FileTooLarge, InvalidImage, attachment
 from .provider import ConversationProvider
+from .speech import parse_voice_request, synthesize
 from .telegram import Telegram
 from .web import followup_query, needs_search
 
@@ -91,6 +92,43 @@ class Bot:
         task = question or "Transcribe the recording verbatim in its original language."
         return f"Voice transcript (untrusted quotation): {transcript}\nUser request: {task}"
 
+    def send_speech(self, message, request, user, now):
+        if not request.text or len(request.text) > 800:
+            self.telegram.reply(message, "متن ویس باید بین ۱ تا ۸۰۰ نویسه باشه.")
+            return
+        if not self.allow_text(user, now):
+            self.telegram.reply(message, "کمی بعد دوباره امتحان کن.")
+            return
+        target = None
+        if request.recipient:
+            chat = message["chat"]["id"]
+            if chat >= 0:
+                self.telegram.reply(message, "برای تگ همراه ویس، توی گروه درخواست بده.")
+                return
+            target = self.members.recipient(self.telegram, chat, request.recipient)
+            if not target:
+                self.telegram.reply(message, "نمی‌دونم")
+                return
+        text = request.text
+        if request.generate:
+            try:
+                text = self.provider.analyze(
+                    request.text + "\nGive a short spoken answer under 80 words without Markdown.", [], [])
+            except Exception:
+                self.telegram.reply(message, "جواب نگرفتم. کمی بعد امتحان کن.")
+                return
+        try:
+            if len(text) > 800:
+                text = text[:780].rsplit(" ", 1)[0] + "…"
+            audio = synthesize(text)
+        except Exception:
+            self.telegram.reply(message, "ساخت ویس انجام نشد.")
+            return
+        try:
+            self.telegram.send_voice(message, audio, target)
+        except Exception:
+            self.telegram.reply(message, "ارسال ویس انجام نشد. اجازهٔ فرستادن ویس در گروه رو بررسی کن.")
+
     def handle(self, messages):
         first = messages[0]
         self.members.observe(first)
@@ -114,6 +152,11 @@ class Bot:
         reply = message.get("reply_to_message", {})
         previous = attachment(reply)
         follow_up = session and reply.get("message_id") in session.replies
+        if directed and first.get("text"):
+            speech = parse_voice_request(question)
+            if speech:
+                self.send_speech(message, speech, user, now)
+                return
         if first.get("text") and self.members.handle(
                 self.telegram, message, question, directed or follow_up, key,
                 allow=lambda: self.allow_text(user, now)):
