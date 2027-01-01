@@ -83,3 +83,22 @@ class Telegram:
         self.call("sendMessage", chat_id=message["chat"]["id"],
                   reply_parameters={"message_id": message["message_id"]},
                   text=text, entities=entities)
+
+    def send_voice(self, message, audio, recipient=None):
+        params = {"chat_id": message["chat"]["id"],
+                  "reply_parameters": json.dumps({"message_id": message["message_id"]})}
+        if message.get("is_topic_message"):
+            params["message_thread_id"] = message["message_thread_id"]
+        if recipient:
+            name, uid = recipient
+            entity = {"offset": 0, "length": len(name.encode("utf-16-le")) // 2}
+            if uid is None:
+                entity["type"] = "mention"
+            else:
+                entity.update(type="text_link", url=f"tg://user?id={uid}")
+            params["caption"] = name + " 🎙"
+            params["caption_entities"] = json.dumps([entity])
+        with requests.post(self.base + "sendVoice", data=params, timeout=45,
+                           files={"voice": ("voice.ogg", audio, "audio/ogg")}) as response:
+            response.raise_for_status()
+            return response.json()["result"]["message_id"]
